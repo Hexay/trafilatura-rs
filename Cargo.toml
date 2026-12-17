@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/libxml2-sys", "crates/trafilatura-rs", "crates/harness", "crates/trafilatura-rs-py"]
+members = ["crates/libxml2-sys", "crates/trafilatura-rs", "crates/harness", "crates/trafilatura-rs-py", "crates/trafilatura-rs-wasm"]
 
 [workspace.package]
 edition = "2021"

@@ -5,6 +5,8 @@
 ```
 crates/trafilatura-rs     the port: DOM/XPath layer over libxml2, trafilatura 1.11 and 2.3.1, jusText, readability
 crates/trafilatura-rs-py  PyO3 bindings (trafilatura_rs._core)
+crates/trafilatura-rs-wasm  C-ABI exports for wasm32-wasip1, see docs/wasm.md
+worker/                   Cloudflare Worker on the wasm build, see worker/README.md
 crates/libxml2-sys        vendored static libxml2 2.14.6 (lxml 6.1.3's version), see PATCHES.md
 crates/harness            parity and bench binaries
 python/trafilatura_rs     Python API, install() patching

@@ -15,8 +15,9 @@ use std::ptr;
 
 const HDR: usize = 16;
 const ALIGN: usize = 16;
-const TAG_SYS: usize = 0x5359_5354_4147_0001;
-const TAG_ARENA: usize = 0x4152_4e41_5441_0002;
+// Truncated on 32-bit targets (wasm32); the low halves still differ.
+const TAG_SYS: usize = 0x5359_5354_4147_0001_u64 as usize;
+const TAG_ARENA: usize = 0x4152_4e41_5441_0002_u64 as usize;
 const CHUNK: usize = 1 << 20;
 /// Chunk bytes kept for reuse after a reset; larger arenas give memory back.
 const RETAIN: usize = 32 << 20;

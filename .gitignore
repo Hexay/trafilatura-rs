@@ -8,4 +8,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 dist/
+node_modules/
+.wrangler/
+worker/build/
 *.pdb

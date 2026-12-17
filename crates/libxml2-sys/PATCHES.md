@@ -19,6 +19,17 @@ astral characters (`dom/parse.rs` `pep393_buffer`). Bytes input always uses libx
 Rust strings are valid Unicode, and every implementation decodes valid UTF-32LE identically; the `bom_astral`
 fixture in `tests/` checks this on every wheel target. On MSVC CMake names the static library `libxml2s.lib`.
 
+### WebAssembly (wasm32-wasip1)
+
+Built with wasi-sdk's CMake toolchain file (`WASI_SDK_PATH`), with two more differences:
+
+| option | value | why it cannot change output |
+|---|---|---|
+| threads | off | the target is single-threaded; libxml2's locks and per-thread globals collapse to plain globals |
+| iconv | wasi-libc's (musl), forced with `Iconv_IS_BUILT_IN` because CMake's FindIconv only probes libc on UNIX | same UTF-32LE-only use as above |
+
+`tools/parity_wasm.sh` compares this build with the native one on the corpus (docs/wasm.md).
+
 ## Source patches
 
 Behavior stays byte-identical to upstream (lxml 6.1.3 bundles the same release). Every change is marked

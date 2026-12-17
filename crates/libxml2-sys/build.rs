@@ -31,6 +31,14 @@ fn main() {
         cfg.define("Iconv_INCLUDE_DIR", manifest.join("win-iconv"));
         cfg.define("Iconv_LIBRARY", lib);
     }
+    let wasm = env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "wasm32";
+    if wasm {
+        // see PATCHES.md "WebAssembly"
+        let sdk = PathBuf::from(env::var("WASI_SDK_PATH").expect("wasm32 builds need WASI_SDK_PATH (wasi-sdk root)"));
+        cfg.define("CMAKE_TOOLCHAIN_FILE", sdk.join("share/cmake/wasi-sdk-p1.cmake"));
+        cfg.define("LIBXML2_WITH_THREADS", "OFF");
+        cfg.define("Iconv_IS_BUILT_IN", "ON");
+    }
     // Release = -O3 -DNDEBUG (no fast-math, so no behaviour change).
     let dst = cfg.profile("Release").build();
     println!("cargo:rustc-link-search=native={}/lib", dst.display());
@@ -40,8 +48,10 @@ fn main() {
     match os.as_str() {
         "windows" => println!("cargo:rustc-link-lib=bcrypt"),
         "macos" | "ios" => println!("cargo:rustc-link-lib=iconv"),
+        _ if wasm => {}
         _ => println!("cargo:rustc-link-lib=m"),
     }
+    println!("cargo:rerun-if-env-changed=WASI_SDK_PATH");
     println!("cargo:include={}/include/libxml2", dst.display());
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=libxml2");
