@@ -1,16 +1,16 @@
-//! trafilatura 2.3.1 main_extractor.py `handle_table` (full-width rows with colspan/rowspan placeholders) and
+//! trafilatura 2.4.0 main_extractor.py `handle_table` (full-width rows with colspan/rowspan placeholders) and
 //! `handle_image`.
 use super::htmlprocessing::{handle_textnode, process_node};
 use super::main_extractor::{define_newelem, handle_lists, handle_textelem, iter_children, PotentialTags};
 use super::main_extractor_lists::append_block;
 use super::settings::{Focus, INLINE_CONSUMING};
+use super::text::text_chars_test;
 use super::utils::image_src;
 use super::xml::separates_inline;
 use crate::dom::{Ctx, Node, Result};
 use crate::py::int::decimal_value;
 use crate::trafilatura::htmlprocessing::Env;
 use crate::trafilatura::links::{join, Urls};
-use crate::trafilatura::text::text_chars_test;
 use std::collections::{HashMap, HashSet};
 
 const TABLE_ELEMS: &[&str] = &["td", "th"];

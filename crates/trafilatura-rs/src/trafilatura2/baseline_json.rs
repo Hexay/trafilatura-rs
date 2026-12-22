@@ -1,8 +1,9 @@
 //! baseline.py's embedded-JSON sources: schema.org JSON-LD walks, the Discourse preload and `_render_text`.
 use super::json::{loads, Value};
+use super::text::remove_control_characters;
 use crate::dom::{document_fromstring, Ctx, Error, Input, Node, Result, LXML_HTML_PARSER};
 use crate::py;
-use crate::trafilatura::text::{remove_control_characters, trim};
+use crate::trafilatura::text::trim;
 use crate::trafilatura::xml_unescape::unescape;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -136,15 +137,8 @@ fn discourse_texts(tree: Node) -> Result<Vec<String>> {
             continue;
         }
         let Some(Ok(topic)) = value.as_str().map(|s| loads(s, true)) else { continue };
-        let Some(posts) = topic.get("post_stream").and_then(|p| p.get("posts")) else { continue };
-        match posts {
-            Value::List(items) => {
-                texts.extend(items.iter().filter_map(|p| str_value(p.get("cooked")).map(str::to_owned)));
-            }
-            // iterating a str yields chars and a dict its keys: no post dicts either way
-            Value::Str(_) | Value::Dict(_) => {}
-            _ => return Err(Error::Type("object is not iterable".into())),
-        }
+        let Some(Value::List(posts)) = topic.get("post_stream").and_then(|p| p.get("posts")) else { continue };
+        texts.extend(posts.iter().filter_map(|p| str_value(p.get("cooked")).map(str::to_owned)));
     }
     Ok(texts)
 }
@@ -193,7 +187,7 @@ fn fragment_text(ctx: &Ctx, raw: &str) -> Result<String> {
 /// `_render_text`: clean text from an embedded-JSON value that may carry (escaped) HTML.
 pub fn render_text(ctx: &Ctx, raw: &str) -> String {
     let raw = remove_control_characters(&unescape(raw));
-    let markup = py::re::compile(&format!(r"</({HTML_TAG_NAMES})>|<({HTML_TAG_NAMES})(\s[^<>]*=[^<>]*)?/?>"), true);
+    let markup = py::re::compile(&format!(r"</({HTML_TAG_NAMES})>|<({HTML_TAG_NAMES})(?:/?>|\s[^<>=]*=[^<>]*>)"), true);
     if markup.is_match(&raw) {
         if let Ok(t) = fragment_text(ctx, &raw) {
             return t;

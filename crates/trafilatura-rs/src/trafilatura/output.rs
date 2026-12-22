@@ -69,7 +69,7 @@ pub fn determine_returnstring(ctx: &Ctx, doc: &Document, opts: &Options) -> Resu
     let out = match opts.format {
         Format::Json => build_json_output(doc, opts.with_metadata)?,
         Format::Xml => xml_output(ctx, doc)?,
-        Format::Html => html_output(ctx, doc, opts.with_metadata, false)?,
+        Format::Html => html_output(ctx, doc, opts.with_metadata)?,
         Format::Csv => {
             let comments = doc.commentsbody.map(|c| xmltotxt(c, opts.formatting)).transpose()?;
             csv_output(doc, &body_text(doc.body, opts.formatting)?, &comments.unwrap_or_default())?

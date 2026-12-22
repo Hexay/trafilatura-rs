@@ -1,8 +1,9 @@
-//! trafilatura 2.3.1 main_extractor.py driver: `prune_unwanted_sections`, `recover_wild_text`, `_extract`,
+//! trafilatura 2.4.0 main_extractor.py driver: `prune_unwanted_sections`, `recover_wild_text`, `_extract`,
 //! `extract_content`.
 use super::htmlprocessing::{delete_by_link_density, link_density_test_tables, process_node, prune_unwanted_nodes};
-use super::main_extractor::{elem_text, handle_textelem, PotentialTags};
+use super::main_extractor::{deferred_lists, elem_text, handle_textelem, PotentialTags, DEFERRED_ATTR};
 use super::settings::{Focus, DEDUPE_SCAN_CAP, INLINE_FORMATTABLE, MIN_DUPLICATE_LENGTH, TAG_CATALOG};
+use super::text::text_chars_test;
 use super::xml::delete_element;
 use super::xpaths::{
     BODY_XPATH, DISCARD_IMAGE_ELEMENTS, OVERALL_DISCARD_XPATH, PRECISION_DISCARD_XPATH, TEASER_DISCARD_XPATH,
@@ -11,13 +12,16 @@ use crate::dom::{Node, Result};
 use crate::py;
 use crate::trafilatura::htmlprocessing::Env;
 use crate::trafilatura::main_extractor_extract::body_text;
-use crate::trafilatura::text::{text_chars_test, trim};
+use crate::trafilatura::text::trim;
 use std::collections::HashSet;
 
 const NOT_AT_THE_END: &[&str] = &["head", "ref"];
 /// Blocks rebuilt as new elements by `handle_textelem`, which leaves the source tail behind.
 const REBUILT_BLOCKS: &[&str] = &["code", "quote", "list", "table"];
 const SPACING_PROTECTED: &[&str] = &["code", "pre"];
+/// A list introduced by a paragraph ending in a colon continues that paragraph.
+const COLON_LIST_EXPR: &str =
+    "|.//list[preceding-sibling::*[1][self::p][substring(normalize-space(), string-length(normalize-space()))=':']]";
 
 pub type Extraction = (Node, String);
 
@@ -84,6 +88,8 @@ pub fn recover_wild_text(
     if env.opts.focus == Focus::Recall {
         potential_tags.extend(["div", "lb"]);
         search_expr += "|.//div|.//lb|.//list";
+    } else if env.opts.focus == Focus::Balanced {
+        search_expr += COLON_LIST_EXPR;
     }
     let search_tree = prune_unwanted_sections(env, tree, &potential_tags, env.opts.fast)?;
     let subelems = search_tree.xpath_nodes(&search_expr)?;
@@ -121,6 +127,9 @@ pub fn recover_wild_text(
                     || (!fragment.is_empty() && existing.contains(&fragment))));
         if !text.is_empty() && duplicate {
             continue;
+        }
+        if env.opts.focus == Focus::Balanced && processed.tag() == "list" {
+            processed.set(DEFERRED_ATTR, Some("1"))?;
         }
         result_body.append(processed)?;
         if under_cap {
@@ -227,6 +236,27 @@ fn extract(env: &mut Env, tree: Node) -> Result<(Node, String, PotentialTags)> {
     Ok((result_body, temp_text, potential_tags))
 }
 
+/// The text that gates the later rescues when the body holds deferred lists: the text without them if that is long
+/// enough on its own; otherwise the lists lose their flag and None is returned.
+fn text_without_deferred_lists(env: &Env, result_body: Node) -> Result<Option<String>> {
+    let deferred = deferred_lists(result_body);
+    if deferred.is_empty() {
+        return Ok(None);
+    }
+    let gated = result_body.deep_copy(env.ctx);
+    for elem in deferred_lists(gated) {
+        delete_element(env.ctx, elem, false)?;
+    }
+    let gated_text = body_text(gated)?;
+    if py::len(&gated_text) >= env.opts.min_extracted_size {
+        return Ok(Some(gated_text));
+    }
+    for elem in deferred {
+        elem.pop_attr(DEFERRED_ATTR);
+    }
+    Ok(None)
+}
+
 /// `extract_content`: (body, text).
 pub fn extract_content(env: &mut Env, cleaned_tree: Node) -> Result<Extraction> {
     let backup_tree = cleaned_tree.deep_copy(env.ctx);
@@ -238,6 +268,9 @@ pub fn extract_content(env: &mut Env, cleaned_tree: Node) -> Result<Extraction> 
             order.iter().zip(backup_tree.iter(&[])).filter(|(e, _)| e.tag() == "done").map(|(_, twin)| twin).collect();
         result_body = recover_wild_text(env, backup_tree, result_body, &potential_tags, &consumed)?;
         temp_text = body_text(result_body)?;
+        if let Some(gated_text) = text_without_deferred_lists(env, result_body)? {
+            temp_text = gated_text;
+        }
     }
     let mut previous: Option<String> = None;
     for el in result_body.children() {

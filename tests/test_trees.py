@@ -1,5 +1,5 @@
 """extract()/bare_extraction() given lxml trees: parity with the installed trafilatura on the fixtures, the caller's
-tree left as Python leaves it, and Rust only where Python works on a copy (2.3.1; 1.11.0 cleans the caller's tree)."""
+tree left as Python leaves it, and Rust only where Python works on a copy (2.4.0; 1.11.0 cleans the caller's tree)."""
 import warnings
 
 import lxml.html

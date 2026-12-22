@@ -123,22 +123,34 @@ fn docs(path: &str) -> impl Iterator<Item = (u64, String)> {
 /// it would call Python.
 fn urls(pairs: &str, out_path: &str) {
     use trafilatura_rs::hooks::NoHooks;
-    use trafilatura_rs::trafilatura::links::{fix_relative_urls, get_base_url, join};
+    use trafilatura_rs::trafilatura::links::{fix_relative_urls, fix_relative_urls_v15, get_base_url, join};
     let mut out = BufWriter::new(std::fs::File::create(out_path).expect("out file"));
     for line in BufReader::new(std::fs::File::open(pairs).expect("pairs")).lines() {
         let (kind, base, url): (String, String, String) = serde_json::from_str(&line.expect("line")).expect("pair");
         let native = match kind.as_str() {
             "base" => get_base_url(&NoHooks, &base),
             "fix" => fix_relative_urls(&NoHooks, &base, &url),
+            "fix15" => fix_relative_urls_v15(&NoHooks, &base, &url),
             _ => join(&NoHooks, &base, &url),
         };
         writeln!(out, "{}", native.ok().map_or(Value::Null, Value::from)).expect("write");
     }
 }
 
+/// `harness casefold out.jsonl`: `[code point, fold]` for every character the native `str.casefold()` answers.
+fn casefold(out_path: &str) {
+    use trafilatura_rs::trafilatura2::metadata_clean::casefold;
+    let mut out = BufWriter::new(std::fs::File::create(out_path).expect("out file"));
+    for c in (0..=0x10ffff).filter_map(char::from_u32) {
+        if let Ok(folded) = casefold(c.encode_utf8(&mut [0; 4])) {
+            writeln!(out, "{}", serde_json::json!([c as u32, folded])).expect("write");
+        }
+    }
+}
+
 type Extract = Box<dyn FnMut(&str) -> trafilatura_rs::dom::Result<Option<String>>>;
 
-/// `extract()` of trafilatura 1.11 (`v2` false) or 2.3.1 with the given options.
+/// `extract()` of trafilatura 1.11 (`v2` false) or 2.4.0 with the given options.
 fn extractor(v2: bool, opts: Options) -> Extract {
     if v2 {
         let mut e = trafilatura_rs::trafilatura2::core::Extractor::new(opts);
@@ -149,7 +161,7 @@ fn extractor(v2: bool, opts: Options) -> Extract {
     }
 }
 
-/// Modes with a `2` suffix (stages2, final2, show2, bench2) run the trafilatura 2.3.1 port; stages2/show2 take
+/// Modes with a `2` suffix (stages2, final2, show2, bench2) run the trafilatura 2.4.0 port; stages2/show2 take
 /// the config as last argument (default balanced), like harness/ref2_stages.py.
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -158,6 +170,10 @@ fn main() {
     let mode = mode.trim_end_matches('2');
     if mode == "urls" {
         urls(path, &args[3]);
+        return;
+    }
+    if mode == "casefold" {
+        casefold(path);
         return;
     }
     let stages = |html: &str, cfg: Option<&String>| {

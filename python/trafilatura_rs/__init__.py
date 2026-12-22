@@ -4,7 +4,7 @@
 runs Python trafilatura. `bare_extraction`, `baseline`, `html2txt`, `extract_metadata` and htmldate's `find_date` are
 drop-ins on the same terms (`supports_*` tell which calls run in Rust). `install()` (or `TRAFILATURA_RS=1`, or
 `python -m trafilatura_rs script.py`) routes existing calls to all of them through trafilatura_rs. The engine follows
-the installed trafilatura: output is byte-identical to each (trafilatura, lxml) pair in `REPRODUCES` (2.3.1 when
+the installed trafilatura: output is byte-identical to each (trafilatura, lxml) pair in `REPRODUCES` (2.4.0 when
 trafilatura isn't installed), plus `REPRODUCES_METADATA` for metadata; with other versions installed, those calls stay
 on Python.
 """

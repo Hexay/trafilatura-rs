@@ -83,6 +83,25 @@ impl Node {
         Ok(())
     }
 
+    /// `strip_tags(el, Comment, ProcessingInstruction)`: tails stay.
+    pub fn strip_comments(self, ctx: &Ctx) -> Result<()> {
+        self.require_element()?;
+        unsafe {
+            for_each_element(self.raw(), |n| {
+                let mut c = raw::find_child_forwards(n, 0);
+                while !c.is_null() {
+                    let next = raw::next_element(c);
+                    if matches!((*c).type_, super::COMMENT | super::PI) {
+                        ffi::xmlUnlinkNode(c);
+                        ctx.orphan(c);
+                    }
+                    c = next;
+                }
+            });
+        }
+        Ok(())
+    }
+
     /// `strip_elements(el, *tags, with_tail=...)`.
     pub fn strip_elements(self, ctx: &Ctx, tags: &[&str], with_tail: bool) -> Result<()> {
         self.require_element()?;

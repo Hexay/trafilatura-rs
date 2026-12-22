@@ -1,17 +1,19 @@
-//! trafilatura 2.3.1 metadata.py field extractors that read the tree: title, author, URL, categories/tags,
+//! trafilatura 2.4.0 metadata.py field extractors that read the tree: title, author, URL, categories/tags,
 //! license. Texts are read with `block_text` (word boundaries kept at block tags) where 1.11 used text_content().
 use super::baseline::block_text;
-use super::htmlprocessing::prune_unwanted_nodes;
 use super::json_metadata_authors::normalize_authors;
 use super::meta_regexes::{CATEGORY_HREF, TAG_HREF};
-use super::metadata_xpaths::{AUTHOR_DISCARD_XPATHS, AUTHOR_XPATHS, CATEGORIES_XPATHS, TAGS_XPATHS, TITLE_XPATHS};
+use super::metadata_authors::{author_discard, AUTHOR_XPATHS};
+use super::metadata_title::examine_title_element;
+use super::metadata_xpaths::{AUTHOR_DISCARD_XPATHS, CATEGORIES_XPATHS, TAGS_XPATHS, TITLE_XPATHS};
+use super::xml::delete_element;
 use crate::dom::{Ctx, Node, Result};
 use crate::hooks::Hooks;
 use crate::py;
 use crate::py::pyre::group;
 use crate::trafilatura::meta_regexes::{LICENSE_REGEX, TEXT_LICENSE_REGEX};
-use crate::trafilatura::metadata_fields::{examine_title_element, extract_metainfo};
-use crate::trafilatura::text::line_processing;
+use crate::trafilatura::metadata_fields::extract_metainfo;
+use crate::trafilatura::text::trim;
 
 const URL_SELECTORS: [&str; 3] = [
     r#".//head//link[@rel="canonical"]"#,
@@ -34,8 +36,8 @@ pub fn extract_title(ctx: &Ctx, tree: Node) -> Result<Option<String>> {
     if let Some(title) = extract_metainfo(tree, &TITLE_XPATHS, 200)?.and_then(non_empty) {
         return Ok(Some(title));
     }
-    let (title, first, second) = examine_title_element(tree)?;
-    let title = title.unwrap_or_default();
+    let (title, parts) = examine_title_element(tree)?;
+    let (first, second) = parts.unzip();
     if let Some(t) =
         [first, second, Some(title.clone())].into_iter().flatten().find(|t| !t.is_empty() && !t.contains('.'))
     {
@@ -55,13 +57,34 @@ pub fn extract_title(ctx: &Ctx, tree: Node) -> Result<Option<String>> {
     Ok(non_empty(title))
 }
 
-/// `extract_author`.
-pub fn extract_author(ctx: &Ctx, tree: Node) -> Result<Option<String>> {
-    let subtree = prune_unwanted_nodes(ctx, tree.deep_copy(ctx), &AUTHOR_DISCARD_XPATHS, false)?;
-    match extract_metainfo(subtree, &AUTHOR_XPATHS, 120)? {
-        Some(author) if !author.is_empty() => normalize_authors(None, &author),
-        other => Ok(other),
+/// `extract_metainfo` on the results of one expression.
+fn metainfo(results: &[Node], len_limit: usize) -> Result<Option<String>> {
+    for elem in results {
+        let content = trim(&elem.itertext(true)?.join(" "));
+        if (3..len_limit).contains(&py::len(&content)) {
+            return Ok(Some(content));
+        }
     }
+    Ok(None)
+}
+
+/// `extract_author`: `prune_unwanted_nodes` and `extract_metainfo` over the author functions of xpaths.py.
+pub fn extract_author(ctx: &Ctx, tree: Node) -> Result<Option<String>> {
+    let subtree = tree.deep_copy(ctx);
+    for elem in author_discard(subtree) {
+        delete_element(ctx, elem, true)?;
+    }
+    for expression in AUTHOR_DISCARD_XPATHS {
+        for elem in subtree.xpath_nodes(expression)? {
+            delete_element(ctx, elem, true)?;
+        }
+    }
+    for expression in AUTHOR_XPATHS {
+        if let Some(author) = metainfo(&expression(subtree), 120)? {
+            return normalize_authors(None, &author);
+        }
+    }
+    Ok(None)
 }
 
 /// `extract_url`: canonical, base or x-default link made absolute, validated and normalized, else `default_url`.
@@ -84,7 +107,7 @@ pub fn extract_url(tree: Node, default_url: Option<&str>, hooks: &dyn Hooks) -> 
                 .find(|a| !a.is_empty())
                 .unwrap_or_default();
             if attrtype.starts_with("og:") || attrtype.starts_with("twitter:") {
-                let base_url = hooks.safe_base_url(&element.get("content").unwrap_or_default())?;
+                let base_url = hooks.get_base_url(&element.get("content").unwrap_or_default())?;
                 if !base_url.is_empty() {
                     url = Some(base_url + &relative);
                     break;
@@ -100,7 +123,8 @@ pub fn extract_url(tree: Node, default_url: Option<&str>, hooks: &dyn Hooks) -> 
     Ok(url.filter(|u| !u.is_empty()).or_else(|| default_url.map(str::to_owned)))
 }
 
-/// `extract_catstags`: link texts of category/tag lists (or `article:section` metas), cleaned and deduplicated.
+/// `extract_catstags`: link texts of category/tag lists, `article:section` metas, then `rel` links; cleaned and
+/// deduplicated by `clean_and_trim` only.
 pub fn extract_catstags(ctx: &Ctx, metatype: &str, tree: Node) -> Result<Vec<String>> {
     let (expressions, href) =
         if metatype == "category" { (&CATEGORIES_XPATHS[..], &CATEGORY_HREF) } else { (&TAGS_XPATHS[..], &TAG_HREF) };
@@ -121,15 +145,19 @@ pub fn extract_catstags(ctx: &Ctx, metatype: &str, tree: Node) -> Result<Vec<Str
             results.push(element.get("content").unwrap_or_default());
         }
     }
-    let mut out: Vec<String> = Vec::new();
-    for r in results.iter().filter(|r| !r.is_empty()) {
-        if let Some(line) = line_processing(r, false, false).filter(|l| !l.is_empty()) {
-            if !out.contains(&line) {
-                out.push(line);
+    // WordPress marks category links "category tag": no tags
+    if results.is_empty() {
+        for elem in tree.xpath_nodes(".//a[@rel][@href]")? {
+            let rel = elem.get("rel").unwrap_or_default().to_lowercase();
+            let has = |token: &str| py::split(&rel).any(|r| r == token);
+            if has(metatype) && (metatype == "category" || !has("category")) {
+                if let Some(text) = non_empty(block_text(ctx, elem)?) {
+                    results.push(text);
+                }
             }
         }
     }
-    Ok(out)
+    Ok(results)
 }
 
 /// `parse_license_element`.

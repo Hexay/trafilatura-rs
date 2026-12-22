@@ -1,4 +1,4 @@
-//! trafilatura 2.3.1's readability_lxml.py fork: one pass (no ruthless retry), lowercased unlikely-candidate test,
+//! trafilatura 2.3.1's readability_lxml.py fork (2.4.0 only caches its attribute weights): one pass (no ruthless retry), lowercased unlikely-candidate test,
 //! descendant-based div-to-p, conditional cleaning over the article subtree only.
 use super::regexes::{OK_MAYBE_CANDIDATE_LOWER, UNLIKELY_CANDIDATES_LOWER, VIDEO};
 use super::scoring::{class_weight, link_density, score_paragraphs, text_length, Candidates};

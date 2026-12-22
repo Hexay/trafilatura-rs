@@ -1,13 +1,76 @@
-//! trafilatura 2.3.1 output_format="xml": `determine_returnstring`'s last cleaning, xml.py `strip_double_tags`,
-//! `remove_empty_elements` and `build_xml_output`. Sanitizing and serialization are 1.11's.
+//! trafilatura 2.4.0 output_format="xml": `determine_returnstring`'s last cleaning, xml.py `strip_double_tags`,
+//! `remove_empty_elements`, `clean_attributes`, `meta_items` and `build_xml_output`. Serialization is 1.11's.
+use super::text::text_chars_test;
+use super::utils_tree::sanitize_tree;
 use super::xml::{delete_element, separates_inline};
 use super::xml_text::replace_element_text;
 use crate::dom::{Ctx, Error, Node, Result};
+use crate::py::value::Value;
 use crate::trafilatura::document::Document;
-use crate::trafilatura::text::text_chars_test;
-use crate::trafilatura::xml_output::{clean_attributes, meta_items, serialize_xml};
+use crate::trafilatura::xml_output::reparse_xml;
 
 const NESTING_WHITELIST: &[&str] = &["cell", "figure", "item", "note", "quote"];
+const WITH_ATTRIBUTES: &[&str] = &["cell", "row", "del", "graphic", "head", "hi", "item", "list", "ref"];
+const XML_VALID_ATTRS: &[&str] = &["alt", "rend", "role", "src", "target", "title"];
+
+/// `META_ATTRIBUTES` with the document's values, in order.
+pub(super) fn meta_fields(doc: &Document) -> [(&'static str, &Value); 16] {
+    [
+        ("title", &doc.title),
+        ("author", &doc.author),
+        ("url", &doc.url),
+        ("hostname", &doc.hostname),
+        ("description", &doc.description),
+        ("sitename", &doc.sitename),
+        ("date", &doc.date),
+        ("categories", &doc.categories),
+        ("tags", &doc.tags),
+        ("fingerprint", &doc.fingerprint),
+        ("id", &doc.id),
+        ("license", &doc.license),
+        ("language", &doc.language),
+        ("image", &doc.image),
+        ("pagetype", &doc.pagetype),
+        ("filedate", &doc.filedate),
+    ]
+}
+
+/// `meta_items`: the non-empty META_ATTRIBUTES as strings, lists joined with ";".
+pub(super) fn meta_items(doc: &Document) -> Result<Vec<(&'static str, String)>> {
+    let uncaught = || Error::Unsupported("uncaught TypeError in ';'.join".into());
+    let mut out = Vec::new();
+    for (name, value) in meta_fields(doc) {
+        let rendered = match value {
+            _ if !value.truthy() => continue,
+            Value::Str(s) => s.clone(),
+            Value::List(items) => {
+                let strs: Option<Vec<&str>> = items.iter().map(Value::as_str).collect();
+                strs.ok_or_else(uncaught)?.join(";")
+            }
+            _ => return Err(uncaught()),
+        };
+        out.push((name, rendered));
+    }
+    Ok(out)
+}
+
+/// `clean_attributes`: source attributes go, a code block keeps its language.
+pub(super) fn clean_attributes(tree: Node) -> Result<Node> {
+    for elem in tree.iter(&["*"]) {
+        if WITH_ATTRIBUTES.contains(&elem.tag()) {
+            for (name, _) in elem.attrs().into_iter().filter(|(k, _)| !XML_VALID_ATTRS.contains(&k.as_str())) {
+                elem.pop_attr(&name);
+            }
+            continue;
+        }
+        let language = if elem.tag() == "code" { elem.get("rend").filter(|r| !r.is_empty()) } else { None };
+        elem.clear_attrs();
+        if let Some(language) = language {
+            elem.set("rend", Some(&language))?;
+        }
+    }
+    Ok(tree)
+}
 
 /// `is_padding_cell`: an empty cell keeping the following values of its row in their columns.
 fn is_padding_cell(el: Node) -> Result<bool> {
@@ -67,7 +130,7 @@ fn strip_double_tags(ctx: &Ctx, tree: Node) -> Result<()> {
 }
 
 /// `remove_empty_elements`, bottom-up.
-fn remove_empty_elements(ctx: &Ctx, tree: Node) -> Result<()> {
+pub(super) fn remove_empty_elements(ctx: &Ctx, tree: Node) -> Result<()> {
     for element in tree.iter(&["*"]).collect::<Vec<_>>().into_iter().rev() {
         if element.is_empty()
             && !text_chars_test(element.text().as_deref())
@@ -95,9 +158,9 @@ pub fn xml_output(ctx: &Ctx, doc: &Document) -> Result<String> {
         output.set(name, Some(&value))?;
     }
     body.set_tag("main")?;
-    output.append(clean_attributes(body))?;
+    output.append(clean_attributes(body)?)?;
     let comments = doc.commentsbody.expect("comments body");
     comments.set_tag("comments")?;
-    output.append(clean_attributes(comments))?;
-    serialize_xml(ctx, output)
+    output.append(clean_attributes(comments)?)?;
+    reparse_xml(ctx, sanitize_tree(output)?)
 }

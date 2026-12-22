@@ -18,8 +18,8 @@ datatrove's call, `extract(html, favor_precision=True, include_comments=False, d
 | trafilatura 1.11.0 | 15.77 ms | 10.14 ms | 99.07 ms | 261.7 | | |
 | trafilatura-rs, 1.11.0 | 1.44 ms | 0.97 ms | 8.76 ms | 19.5 | 11.0x | 13.4x |
 | rs-trafilatura 0.1.1 | 11.07 ms | 6.93 ms | 74.08 ms | 182.0 | 1.4x | 1.4x |
-| trafilatura 2.3.1 | 13.72 ms | 9.07 ms | 80.71 ms | 199.1 | | |
-| trafilatura-rs, 2.3.1 | 1.65 ms | 1.10 ms | 9.77 ms | 24.6 | 8.3x | 8.1x |
+| trafilatura 2.4.0 | 18.77 ms | 11.94 ms | 126.69 ms | 146.1 | | |
+| trafilatura-rs, 2.4.0 | 2.74 ms | 1.74 ms | 18.56 ms | 21.5 | 6.9x | 6.8x |
 
 The default call, `extract(html)` (`CALL=default`; comments included, no deduplication):
 
@@ -28,8 +28,15 @@ The default call, `extract(html)` (`CALL=default`; comments included, no dedupli
 | trafilatura 1.11.0 | 12.68 ms | 8.05 ms | 79.43 ms | 192.4 | | |
 | trafilatura-rs, 1.11.0 | 1.44 ms | 0.95 ms | 8.92 ms | 19.1 | 8.8x | 10.1x |
 | rs-trafilatura 0.1.1 | 10.88 ms | 6.89 ms | 68.70 ms | 162.4 | 1.2x | 1.2x |
-| trafilatura 2.3.1 | 16.38 ms | 9.17 ms | 113.45 ms | 242.0 | | |
-| trafilatura-rs, 2.3.1 | 1.93 ms | 1.16 ms | 13.36 ms | 26.7 | 8.5x | 9.1x |
+| trafilatura 2.4.0 | 22.76 ms | 13.22 ms | 155.74 ms | 166.8 | | |
+| trafilatura-rs, 2.4.0 | 3.29 ms | 1.91 ms | 24.25 ms | 24.4 | 6.9x | 6.8x |
+
+The 2.4.0 rows were measured 2026-12-18 with lxml 6.2.1, on a busier box than the 1.11.0 rows, so their times are not
+comparable with the rows above them; compare instructions. Times are from the least loaded of 4 runs (1-minute load
+7), instruction counts are the median of the 4 and moved by under 0.2 between runs. trafilatura 2.3.1, which the 2.x
+engine followed until then, took 199.1 and 242.0 Minstr/page for the two calls and the port 24.6 and 26.7 (8.3x and
+8.5x CPU): 2.4.0 dropped jusText and needs fewer instructions itself. The tables below labelled 2.3.1
+were measured with that release and have not been rerun for 2.4.0.
 
 trafilatura-rs output equals trafilatura's on 10,666 of 10,666 pages in every run. rs-trafilatura's equals
 trafilatura 1.11.0's on 171 pages with datatrove's call and 98 with the default call. rs-trafilatura is compared with
@@ -101,7 +108,7 @@ benchmarked: those calls return None or raise at the pruning step, before extrac
 datatrove's call. After new runs, save each `tools/bench.sh` report and regenerate:
 
 ```bash
-tools/bench.sh > run1.txt                     # x3; V=23 for 2.3.1
+tools/bench.sh > run1.txt                     # x3; V=23 for 2.4.0
 python3 tools/make_chart.py collect docs/assets/extract-speed.json 1.11.0 run*.txt
 python3 tools/make_chart.py svg docs/assets/extract-speed.json > docs/assets/extract-speed.svg
 ```

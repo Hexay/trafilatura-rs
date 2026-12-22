@@ -54,6 +54,12 @@ pub(crate) fn assert_planned(exprs: Vec<&str>) {
     assert!(missing.is_empty(), "left to libxml2: {missing:#?}");
 }
 
+/// Every expression has a native plan for `xpath_first`.
+pub(crate) fn assert_planned_first(exprs: Vec<&str>) {
+    let missing: Vec<&str> = exprs.into_iter().filter(|e| plan_first(e).is_none()).collect();
+    assert!(missing.is_empty(), "left to libxml2: {missing:#?}");
+}
+
 #[test]
 fn unsupported_paths_stay_on_libxml2() {
     for expr in ["//a/@href", "//p/text()", "//div[1]//a", ".//a|//b", "//a/..", "//*[name()='a']"] {

@@ -1,7 +1,7 @@
 """Compare reference and Rust harness outputs.
   compare.py stages ref.jsonl rust.jsonl [bad.txt]    mismatches per stage (a doc counts at its first differing stage)
   compare.py final ref.jsonl rust.jsonl [bad.txt]     extract() output mismatches
-A `2` suffix (stages2/final2) compares trafilatura 2.3.1 outputs (stage list from ref2_stages.py). bad.txt receives
+A `2` suffix (stages2/final2) compares trafilatura 2.4.0 outputs (stage list from ref2_stages.py). bad.txt receives
 every mismatching doc id (tools/parity.sh FAILING=1 reruns those)."""
 import json
 import sys

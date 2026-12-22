@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 static CHARREF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\x0C <&#;]{1,32};?)").unwrap());
 
-fn html5(name: &str) -> Option<&'static str> {
+pub(crate) fn html5(name: &str) -> Option<&'static str> {
     HTML5.binary_search_by(|(k, _)| k.cmp(&name)).ok().map(|i| HTML5[i].1)
 }
 

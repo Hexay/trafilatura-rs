@@ -25,7 +25,7 @@ def _with_comments(*option_sets):
 VERIFIED = _with_comments(_PRECISION, _BALANCED, _RECALL, _FAST, _NO_TABLES)
 _FOCUS_GRID = _with_comments(_PRECISION, _BALANCED, _RECALL, _FAST)
 
-# The combinations verified per (output_format, with_metadata), for trafilatura 1.11.0 and 2.3.1 alike. txt with
+# The combinations verified per (output_format, with_metadata), for trafilatura 1.11.0 and 2.4.0 alike. txt with
 # include_formatting=True is markdown, and markdown with formatting off is txt (both versions only test formatting).
 VERIFIED_OUTPUTS = {
     ("txt", False): VERIFIED,
@@ -36,7 +36,7 @@ VERIFIED_OUTPUTS = {
     ("markdown", True): _with_comments(_BALANCED),
     **{(fmt, meta): _with_comments(_BALANCED) for fmt in ("xml", "html", "csv") for meta in (False, True)},
 }
-_VERIFIED_BY_ENGINE = {"1.11.0": VERIFIED_OUTPUTS, "2.3.1": VERIFIED_OUTPUTS}
+_VERIFIED_BY_ENGINE = {"1.11.0": VERIFIED_OUTPUTS, "2.4.0": VERIFIED_OUTPUTS}
 _FEATURE_OUTPUTS = {(fmt, meta): _with_comments(_BALANCED) for fmt in ("txt", "markdown", "json", "xml")
                     for meta in (False, True)}
 # VERIFIED_OUTPUTS' counterpart for calls with include_links and/or include_images, per set of those enabled.
@@ -107,7 +107,7 @@ def _lxml_html_tree(filecontent):
 
 
 def source(filecontent, engine, max_file_size=None):
-    """The Rust extraction's input for `filecontent`: under 2.3.1 an lxml.html tree as is (bare_extraction works on a
+    """The Rust extraction's input for `filecontent`: under 2.4.0 an lxml.html tree as is (bare_extraction works on a
     copy, as Rust does); else `decoded(...)`. 1.11.0 cleans the caller's tree in place, so trees stay on Python."""
     if engine != "1.11.0" and _lxml_html_tree(filecontent):
         return filecontent
@@ -149,7 +149,7 @@ def bind(python, filecontent, args, kwargs):
 
 
 def extract(filecontent, *args, **kwargs):
-    """Drop-in for `trafilatura.extract` of the installed trafilatura (2.3.1 when none is installed): Rust for covered
+    """Drop-in for `trafilatura.extract` of the installed trafilatura (2.4.0 when none is installed): Rust for covered
     calls, Python trafilatura for the rest.
 
     Without trafilatura installed, only covered calls on str input work (others raise NotImplementedError). With

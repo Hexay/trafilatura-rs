@@ -31,7 +31,7 @@ macro_rules! re_i {
 
 re_i!(UNLIKELY_CANDIDATES, "combx|comment|community|disqus|extra|foot|header|menu|remark|rss|shoutbox|sidebar|sponsor|ad-break|agegate|pagination|pager|popup|tweet|twitter");
 re_i!(OK_MAYBE_CANDIDATE, "and|article|body|column|main|shadow");
-/// trafilatura 2.3.1: case-sensitive, matched against lowercased attributes.
+/// trafilatura 2.x: case-sensitive, matched against lowercased attributes.
 pub static UNLIKELY_CANDIDATES_LOWER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new("combx|comment|community|disqus|extra|foot|header|menu|remark|rss|shoutbox|sidebar|sponsor|ad-break|agegate|pagination|pager|popup|tweet|twitter").expect("valid pattern")
 });

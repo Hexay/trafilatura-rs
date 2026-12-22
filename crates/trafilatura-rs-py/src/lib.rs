@@ -35,14 +35,14 @@ create_exception!(_core, Unsupported, PyException, "The call needs a code path o
 #[derive(Clone, Copy)]
 pub(crate) enum Engine {
     V1_11,
-    V2_3,
+    V2_4,
 }
 
 impl Engine {
     pub(crate) fn parse(version: &str) -> PyResult<Engine> {
         match version {
             "1.11.0" => Ok(Engine::V1_11),
-            "2.3.1" => Ok(Engine::V2_3),
+            "2.4.0" => Ok(Engine::V2_4),
             other => Err(PyValueError::new_err(format!("no engine for trafilatura {other}"))),
         }
     }
@@ -50,11 +50,11 @@ impl Engine {
     fn extract(self, html: &str, opts: &Options, req: &Request, lru: &mut Lru) -> Result<Option<String>> {
         match self {
             Engine::V1_11 => trafilatura::core::extract_with(html, opts, req, lru),
-            Engine::V2_3 => trafilatura2::core::extract(html, opts, req, lru),
+            Engine::V2_4 => trafilatura2::core::extract(html, opts, req, lru),
         }
     }
 
-    /// `extract` given an lxml tree, copied as 2.3.1 copies it; 1.11 cleans the caller's tree in place instead.
+    /// `extract` given an lxml tree, copied as 2.4.0 copies it; 1.11 cleans the caller's tree in place instead.
     fn extract_tree(
         self,
         ctx: &Ctx,
@@ -65,7 +65,7 @@ impl Engine {
     ) -> Result<Option<String>> {
         match self {
             Engine::V1_11 => Err(Error::Unsupported("trafilatura 1.11 changes the caller's tree".into())),
-            Engine::V2_3 => trafilatura2::core::extract_tree(ctx, tree, opts, req, lru),
+            Engine::V2_4 => trafilatura2::core::extract_tree(ctx, tree, opts, req, lru),
         }
     }
 
@@ -73,7 +73,7 @@ impl Engine {
     pub(crate) fn load_html(self, ctx: &Ctx, html: &str) -> Option<Node> {
         match self {
             Engine::V1_11 => load_html(ctx, html),
-            Engine::V2_3 => trafilatura2::utils::load_html(ctx, html),
+            Engine::V2_4 => trafilatura2::utils::load_html(ctx, html),
         }
     }
 }
@@ -171,7 +171,7 @@ pub(crate) fn request<'a>(url: Option<&'a str>, record_id: Option<&'a str>, max_
 }
 
 /// `trafilatura.extract` of trafilatura `engine` (trafilatura's defaults) with the process-wide dedup state, on a
-/// str or (2.3.1) an lxml tree, see tree.rs. `max_date` is today's local date as htmldate's `set_date_params` formats it (needed with metadata); `extra`
+/// str or (2.4.0) an lxml tree, see tree.rs. `max_date` is today's local date as htmldate's `set_date_params` formats it (needed with metadata); `extra`
 /// sets the remaining options (see extra.rs). Raises `Unsupported` where only Python trafilatura can answer.
 #[pyfunction]
 #[pyo3(signature = (html, engine, favor_precision=false, favor_recall=false, include_tables=true, deduplicate=false,

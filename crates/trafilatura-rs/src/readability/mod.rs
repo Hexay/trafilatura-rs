@@ -1,5 +1,5 @@
 //! Port of trafilatura 1.11.0's trafilatura/readability_lxml.py and `external.try_readability`; `v23` is
-//! trafilatura 2.3.1's fork.
+//! trafilatura 2.x's fork.
 mod prep;
 mod regexes;
 mod sanitize;

@@ -79,8 +79,9 @@ def test_bare_extraction_rerun_undoes_rust_updates(kwargs):
 
     assert trafilatura_rs.supports_bare_extraction(**kwargs)
     html, rust, date_params = _bare._plan(BAD_TAG, kwargs, trafilatura_rs.engine())
-    with pytest.raises(_core.Unsupported):  # the case under test: Rust ran, its result is discarded
-        _bare.run_rust(html, rust, trafilatura_rs.engine(), V1, date_params)
+    if V1:  # the case under test: Rust ran, its result is discarded (the 2.4 engine extracts this page itself)
+        with pytest.raises(_core.Unsupported):
+            _bare.run_rust(html, rust, trafilatura_rs.engine(), V1, date_params)
     assert_same("bare_extraction", [BAD_TAG, BAD_TAG, PAGE, BAD_TAG, PAGE, PAGE], kwargs)
 
 

@@ -12,7 +12,7 @@ from ._options import core_kwargs
 
 _FOCUS = (_PRECISION, _BALANCED, _RECALL, _FAST)
 # (favor_precision, favor_recall, include_tables, fast, include_comments) with full-corpus parity of every slot
-# (trees by etree.tostring), per (output_format, with_metadata), for trafilatura 1.11.0 and 2.3.1 alike.
+# (trees by etree.tostring), per (output_format, with_metadata), for trafilatura 1.11.0 and 2.4.0 alike.
 VERIFIED_BARE = {
     ("python", False): _with_comments(*_FOCUS),
     ("python", True): frozenset((*options, True) for options in _FOCUS),

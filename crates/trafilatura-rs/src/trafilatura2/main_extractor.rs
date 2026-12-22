@@ -1,17 +1,25 @@
-//! trafilatura 2.3.1 main_extractor.py: the `handle_*` family (lists, tables/images and the extraction driver
+//! trafilatura 2.4.0 main_extractor.py: the `handle_*` family (lists, tables/images and the extraction driver
 //! live in main_extractor_lists, main_extractor_table and main_extractor_extract).
 use super::htmlprocessing::{handle_textnode, process_node};
 pub use super::main_extractor_lists::{handle_lists, process_nested_elements};
 use super::main_extractor_table::{handle_image, handle_table};
 use super::settings::{INLINE_CARRIED, INLINE_CONSUMING};
+use super::text::text_chars_test;
 use super::xml::delete_element;
 use crate::dom::{Node, Result};
 use crate::trafilatura::htmlprocessing::Env;
-use crate::trafilatura::text::{text_chars_test, trim};
+use crate::trafilatura::text::trim;
 use std::collections::HashSet;
 
 pub type PotentialTags = HashSet<&'static str>;
 
+/// Marks lists recovered after a colon until the cascade has measured the text without them.
+pub const DEFERRED_ATTR: &str = "deferred";
+
+/// `body.findall("list[@deferred]")`.
+pub fn deferred_lists(body: Node) -> Vec<Node> {
+    body.children().into_iter().filter(|e| e.tag() == "list" && e.has_attr(DEFERRED_ATTR)).collect()
+}
 const CODES_QUOTES: &[&str] = &["code", "quote"];
 const FORMATTING_PROTECTED: &[&str] = &["cell", "head", "hi", "item", "p", "quote", "ref", "td"];
 /// Internal attributes carried onto a rewired sub-element.
@@ -46,6 +54,14 @@ pub fn handle_titles(env: &mut Env, element: Node) -> Result<Option<Node>> {
         title.strip_elements(env.ctx, &["done"], true)?;
         for child in element.iter_descendants(&["*"]) {
             child.set_tag("done")?;
+        }
+        for graphic in title.iter(&["graphic"]) {
+            if let Some(image) = handle_image(env.ctx, &env.urls, graphic)? {
+                graphic.clear_attrs();
+                for (key, value) in image.attrs() {
+                    graphic.set(&key, Some(&value))?;
+                }
+            }
         }
         Some(title)
     };
@@ -109,20 +125,46 @@ fn is_code_block_element(element: Node) -> bool {
     if element.get("lang").is_some_and(|l| !l.is_empty()) || element.tag() == "code" {
         return true;
     }
-    if element.parent().is_some_and(|p| p.get("class").unwrap_or_default().contains("highlight")) {
+    let class = element.parent().and_then(|p| p.get("class")).unwrap_or_default();
+    if class.contains("highlight") || class.contains("codehilite") {
         return true;
     }
     let blank = |s: Option<String>| crate::py::strip(&s.unwrap_or_default()).is_empty();
     element.find("code").is_some_and(|code| element.len() == 1 && blank(element.text()) && blank(code.tail()))
 }
 
+/// `code_block_language`: the first `language-*` class of the element or its first code descendant, else a lang
+/// attribute, that reads as a fence language (`[\w+#.-]+`).
+fn code_block_language(element: Node) -> Option<String> {
+    let candidates: Vec<Node> = [Some(element), element.find(".//code")].into_iter().flatten().collect();
+    let classes: Vec<String> = candidates.iter().map(|c| c.get("class").unwrap_or_default()).collect();
+    let mut hints: Vec<String> = classes
+        .iter()
+        .flat_map(|class| crate::py::split(class))
+        .filter_map(|token| token.strip_prefix("language-"))
+        .map(str::to_owned)
+        .collect();
+    hints.extend(candidates.iter().map(|c| c.get("lang").unwrap_or_default()));
+    let fence_language = |hint: &String| {
+        !hint.is_empty() && hint.chars().all(|c| crate::py::is_word(c) || matches!(c, '+' | '#' | '.' | '-'))
+    };
+    hints.into_iter().find(fence_language)
+}
+
 /// `handle_code_blocks`.
 fn handle_code_blocks(env: &mut Env, element: Node) -> Result<Node> {
+    let language = code_block_language(element);
     let processed = element.deep_copy(env.ctx);
     for child in element.iter(&["*"]) {
         child.set_tag("done")?;
     }
     processed.set_tag("code")?;
+    for code in processed.iter(&["code"]) {
+        code.clear_attrs();
+        if let Some(language) = &language {
+            code.set("rend", Some(language))?;
+        }
+    }
     Ok(processed)
 }
 
@@ -132,6 +174,7 @@ pub fn handle_quotes(env: &mut Env, element: Node) -> Result<Option<Node>> {
         return handle_code_blocks(env, element).map(Some);
     }
     let processed_element = env.ctx.element(element.tag())?;
+    update_elem_rendition(element, processed_element)?;
     process_nested_elements(env, element, processed_element)?;
     if is_text_element(processed_element)? {
         processed_element.strip_tags(env.ctx, &["quote"])?;
@@ -146,6 +189,10 @@ fn handle_other_elements(env: &mut Env, element: Node, potential_tags: &Potentia
         return handle_code_blocks(env, element).map(Some);
     }
     if element.tag() != "div" || !potential_tags.contains("div") {
+        return Ok(None);
+    }
+    // a wrapper div's text must not reach the dedup check through handle_textnode
+    if !element.is_empty() && !text_chars_test(element.text().as_deref()) {
         return Ok(None);
     }
     let Some(processed) = handle_textnode(env, element, false, true)? else { return Ok(None) };

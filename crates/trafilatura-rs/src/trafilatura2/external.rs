@@ -1,18 +1,17 @@
-//! trafilatura 2.3.1 external.py: readability/jusText fallbacks and the choice between them and the own extraction.
-use super::baseline::basic_cleaning;
+//! trafilatura 2.4.0 external.py: readability/jusText fallbacks and the choice between them and the own extraction.
 use super::htmlprocessing::{prune_unwanted_nodes, tree_cleaning};
 use super::htmlprocessing_convert::convert_tags;
+use super::justext_lite::{extract_paragraphs, HEADINGS};
+use super::justext_lite_build::tidy_spacing;
 use super::main_extractor_extract::Extraction;
 use super::main_extractor_table::handle_image;
 use super::settings::{Focus, Options};
 use super::xml::delete_element;
 use super::xpaths::{OVERALL_DISCARD_XPATH, SANITIZED_XPATH};
-use crate::dom::{html_element, Ctx, Method, Node, Result};
-use crate::justext::{classify_paragraphs, make_paragraphs, revise_paragraph_classification, Params, Stoplist};
+use crate::dom::{html_element, Ctx, Error, Method, Node, Result};
 use crate::py;
 use crate::readability::v23;
 use crate::trafilatura::htmlprocessing::Env;
-use crate::trafilatura::language::justext_stoplist;
 use crate::trafilatura::links::Urls;
 use crate::trafilatura::text::trim;
 use crate::trafilatura::utils::fromstring_bytes;
@@ -62,15 +61,15 @@ fn prefer_readability(
             && len_algo > len_text))
 }
 
-/// `compare_extraction(cleaned_tree, raw_tree, body, text, options)`.
-pub fn compare_extraction(env: &mut Env, cleaned_tree: Node, raw_tree: Node, own: Extraction) -> Result<Extraction> {
+/// `compare_extraction(tree, body, text, options)`.
+pub fn compare_extraction(env: &mut Env, tree: Node, own: Extraction) -> Result<Extraction> {
     let (ctx, opts) = (env.ctx, env.opts);
     let (mut body, mut text) = own;
     let mut len_text = py::len(&text);
     if opts.focus == Focus::Recall && len_text > opts.min_extracted_size * 10 {
         return Ok((body, text));
     }
-    let mut raw_tree = raw_tree;
+    let mut raw_tree = tree.deep_copy(ctx);
     if opts.focus == Focus::Precision {
         raw_tree = prune_unwanted_nodes(ctx, raw_tree, &OVERALL_DISCARD_XPATH, false)?;
     }
@@ -83,14 +82,12 @@ pub fn compare_extraction(env: &mut Env, cleaned_tree: Node, raw_tree: Node, own
     }
     let unclean = !body.xpath_nodes(SANITIZED_XPATH)?.is_empty();
     if unclean || len_text < opts.min_extracted_size {
-        let (body2, text2) = justext_rescue(env, cleaned_tree)?;
+        let (body2, text2) = justext_rescue(env, tree_cleaning(ctx, tree.deep_copy(ctx), opts)?)?;
         let len2 = py::len(&text2);
-        let accept = if unclean {
-            len_text <= JUSTEXT_OVERRIDE_RATIO * len2
-                && (len2 > len_text || !opts.images || body.find(".//graphic").is_none())
-        } else {
-            len_text < len2
-        };
+        let accept = len2 > len_text
+            || (unclean
+                && len_text <= JUSTEXT_OVERRIDE_RATIO * len2
+                && (!opts.images || body.find(".//graphic").is_none()));
         if !text2.is_empty() && accept {
             (body, text) = (body2, text2);
             use_readability = false;
@@ -102,41 +99,70 @@ pub fn compare_extraction(env: &mut Env, cleaned_tree: Node, raw_tree: Node, own
     Ok((body, text))
 }
 
-/// `try_justext(tree, url, target_language)` with the stoplist it picks; any jusText exception gives an empty body.
-fn try_justext(ctx: &Ctx, tree: Node, stoplist: &Stoplist) -> Result<Node> {
-    let body = ctx.element("body")?;
-    let params = Params {
-        length_low: 50,
-        length_high: 150,
-        stopwords_low: 0.1,
-        stopwords_high: 0.2,
-        max_link_density: 0.25,
-        no_headings: true,
-    };
-    let Ok(mut paragraphs) = make_paragraphs(tree) else { return Ok(body) };
-    classify_paragraphs(&mut paragraphs, stoplist, &params);
-    revise_paragraph_classification(&mut paragraphs, 150);
-    for p in paragraphs.iter().filter(|p| !p.is_boilerplate()) {
-        let el = ctx.element("p")?;
-        el.set_text(Some(&p.text))?;
-        body.append(el)?;
+/// `_blocks`: paragraphs, headings, quotes, code and list items.
+fn blocks(body: Node) -> Vec<Node> {
+    body.children().into_iter().flat_map(|e| if e.tag() == "list" { e.children() } else { vec![e] }).collect()
+}
+
+fn classified_body(env: &Env, tree: Node) -> Result<Node> {
+    let ctx = env.ctx;
+    let body = html_element(ctx, "body")?;
+    let mut current: Option<(Node, usize)> = None;
+    for block in extract_paragraphs(ctx, tree)? {
+        if matches!(block.kind, "ol" | "ul") {
+            let list = match current {
+                Some((list, id)) if id == block.list_id => list,
+                _ => {
+                    let list = body.sub_element("list")?;
+                    list.set("rend", Some(block.kind))?;
+                    current = Some((list, block.list_id));
+                    list
+                }
+            };
+            block.elem.set_tag("item")?;
+            list.append(block.elem)?;
+            continue;
+        }
+        current = None;
+        if HEADINGS.contains(&block.kind) {
+            block.elem.set_tag("head")?;
+            block.elem.set("rend", Some(block.kind))?;
+        } else {
+            block.elem.set_tag(block.kind)?;
+        }
+        body.append(block.elem)?;
+    }
+    convert_markup(ctx, body, env.opts, &env.urls)?;
+    for elem in blocks(body).into_iter().filter(|e| e.tag() != "code") {
+        tidy_spacing(elem)?;
     }
     Ok(body)
 }
 
-/// `justext_rescue`: jusText on the basic-cleaned tree.
+/// `try_justext`: the classifier's content blocks as a body; an empty one where Python catches an exception.
+fn try_justext(env: &Env, tree: Node) -> Result<Node> {
+    match classified_body(env, tree) {
+        Err(Error::Value(_) | Error::Type(_) | Error::Runtime(_)) => html_element(env.ctx, "body"),
+        body => body,
+    }
+}
+
+/// `justext_rescue`: blocks joined by a space, inline markup without.
 pub fn justext_rescue(env: &Env, tree: Node) -> Result<Extraction> {
-    let ctx = env.ctx;
-    let tree = basic_cleaning(ctx, tree)?;
-    let stoplist = justext_stoplist(env.opts, env.urls.hooks)?;
-    let body = try_justext(ctx, tree, stoplist.get())?;
-    let text = joined_text(body)?;
-    Ok((body, text))
+    let body = try_justext(env, tree)?;
+    let texts: Vec<String> = blocks(body).into_iter().map(|b| Ok(b.itertext(true)?.concat())).collect::<Result<_>>()?;
+    Ok((body, trim(&texts.join(" "))))
 }
 
 /// `sanitize_tree`: readability output converted to trafilatura's vocabulary.
 fn sanitize_tree(ctx: &Ctx, tree: Node, opts: &Options, urls: &Urls) -> Result<Extraction> {
-    let cleaned = tree_cleaning(ctx, tree, opts)?;
+    let cleaned = convert_markup(ctx, tree_cleaning(ctx, tree, opts)?, opts, urls)?;
+    let text = joined_text(cleaned)?;
+    Ok((cleaned, text))
+}
+
+/// `convert_markup`: HTML markup converted to the output vocabulary, other tags stripped.
+fn convert_markup(ctx: &Ctx, cleaned: Node, opts: &Options, urls: &Urls) -> Result<Node> {
     cleaned.strip_tags(ctx, if opts.links { &["span"] } else { &["span", "a"] })?;
     let cleaned = convert_tags(ctx, cleaned, opts, urls.hooks, urls.page)?;
     for elem in cleaned.iter(&["graphic"]).collect::<Vec<_>>() {
@@ -166,6 +192,5 @@ fn sanitize_tree(ctx: &Ctx, tree: Node, opts: &Options, urls: &Urls) -> Result<E
     }
     let invalid: Vec<&str> = cleaned.iter(&["*"]).map(|e| e.tag()).filter(|t| !TEI_VALID_TAGS.contains(t)).collect();
     cleaned.strip_tags(ctx, &invalid)?;
-    let text = joined_text(cleaned)?;
-    Ok((cleaned, text))
+    Ok(cleaned)
 }

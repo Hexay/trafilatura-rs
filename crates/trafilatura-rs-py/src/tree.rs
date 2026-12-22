@@ -1,4 +1,4 @@
-//! lxml trees as input: trafilatura 2.3.1's `bare_extraction` works on `copy(tree)`, which `dom::copy_foreign`
+//! lxml trees as input: trafilatura 2.4.0's `bare_extraction` works on `copy(tree)`, which `dom::copy_foreign`
 //! makes from the `xmlNode` behind the `lxml.etree._Element`.
 use crate::{to_py_err, Unsupported};
 use pyo3::prelude::*;

@@ -1,12 +1,13 @@
-//! trafilatura 2.3.1 baseline.py: `basic_cleaning`, `baseline` (JSON, articles, paragraphs, teasers, body dump)
+//! trafilatura 2.4.0 baseline.py: `basic_cleaning`, `baseline` (JSON, articles, paragraphs, teasers, body dump)
 //! and `html2txt`, for element input (what the pipeline passes; the element is copied, not mutated).
 use super::baseline_json::{collect_json_content, render_text, spaced_text, BLOCK_ELEMS};
 use super::settings::{DEDUPE_SCAN_CAP, MIN_DUPLICATE_LENGTH};
+use super::text::{remove_control_characters, without_control_characters};
 use super::xml::delete_element;
 use super::xpaths::BASIC_CLEAN_XPATH;
 use crate::dom::{Ctx, Node, Result};
 use crate::py;
-use crate::trafilatura::text::{remove_control_characters, trim, without_control_characters};
+use crate::trafilatura::text::trim;
 use std::collections::HashSet;
 
 pub type Extraction = (Node, String, usize);

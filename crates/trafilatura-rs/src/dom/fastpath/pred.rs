@@ -5,6 +5,9 @@
 //!   atom  := contains(V, "s") | starts-with(V, "s") | @a="v" | @a
 //!          | contains(U, "s") | starts-with(U, "s") | re:test(U, 'pattern'[, 'flags'])
 //!          | not(self::a or self::b ...) | not(.//name) | not(ancestor::name) | name="v"
+//!          | (@a and re:test(@a, ...)) | ((@a or @b) and re:test(@a|@b, ...))
+//!          | string-length(normalize-space()) >= n | (not(.//h1) and not(.//h2[not(//h1) and not(preceding::h2)]))
+//!   a whole predicate may also be not(.//a or .//b ...), read as one predicate per name
 //!   V := @a | translate(@a, "ABC", "abc")      U := @a | @a|@b ...
 //! A union U is converted to a string as libxml2 does for function arguments (sorted node-set): the value of the
 //! first listed attribute in the element's attribute order, "" if none. `re:test` is Python `re.search` (lxml).
@@ -12,6 +15,7 @@
 use super::super::raw::P;
 use super::super::{cstr, ELEMENT};
 pub(crate) use super::pred_parse::parse_step;
+use super::pred_text::{no_lead_heading, normalized_len_at_least};
 use super::resolve::{look, Resolved};
 use aho_corasick::AhoCorasick;
 use libxml2_sys as ffi;
@@ -43,6 +47,8 @@ pub(crate) enum UnionKind {
 pub(crate) struct UnionTest {
     pub names: Vec<Vec<u8>>,
     pub kind: UnionKind,
+    /// `(@a and test)` / `((@a or @b) and test)`: false when none of the attributes is present.
+    pub guarded: bool,
 }
 
 /// One predicate: a disjunction of atoms.
@@ -58,6 +64,16 @@ pub(crate) struct Preds {
     pub not_anc: Vec<String>,
     /// `name="v"` atoms: some child element `name` has string-value `v`.
     pub child_equals: Vec<(Vec<u8>, Vec<u8>)>,
+    /// `string-length(normalize-space()) >= n`.
+    pub min_text: Option<usize>,
+    /// `(not(.//h1) and not(.//h2[not(//h1) and not(preceding::h2)]))`.
+    pub no_lead_heading: bool,
+}
+
+impl Preds {
+    unsafe fn text_atoms(&self, n: P) -> bool {
+        self.min_text.is_some_and(|min| normalized_len_at_least(n, min)) || (self.no_lead_heading && no_lead_heading(n))
+    }
 }
 
 pub(crate) struct Step {
@@ -161,14 +177,12 @@ impl Step {
                 .iter()
                 .zip(&rg.attrs)
                 .any(|(t, &attr)| !attr.is_null() && first_attr(n, |a| a == attr).is_some_and(|v| t.test(&v)))
-                || g.unions
-                    .iter()
-                    .zip(&rg.unions)
-                    .any(|(u, names)| u.test(&first_attr(n, |a| names.contains(&a)).unwrap_or(Cow::Borrowed(&[]))))
+                || g.unions.iter().zip(&rg.unions).any(|(u, names)| u.test(first_attr(n, |a| names.contains(&a))))
                 || rg.not_self.iter().any(|tags| !tags.contains(&name))
                 || rg.not_desc.iter().any(|&t| t.is_null() || !has_descendant(n, |d| d == t))
                 || rg.not_anc.iter().any(|&t| t.is_null() || !has_ancestor(n, |d| d == t))
                 || g.child_equals.iter().any(|(t, v)| has_child_equal(n, t, v))
+                || g.text_atoms(n)
         })
     }
 
@@ -182,14 +196,14 @@ impl Step {
         }
         self.groups.iter().all(|g| {
             g.tests.iter().any(|t| first_attr(n, eq(&t.name)).is_some_and(|v| t.test(&v)))
-                || g.unions.iter().any(|u| {
-                    let v = first_attr(n, |a| u.names.iter().any(|w| cstr(a).as_bytes() == &w[..]));
-                    u.test(&v.unwrap_or(Cow::Borrowed(&[])))
-                })
+                || g.unions
+                    .iter()
+                    .any(|u| u.test(first_attr(n, |a| u.names.iter().any(|w| cstr(a).as_bytes() == &w[..]))))
                 || g.not_self.iter().any(|tags| !tags.iter().any(|t| t == name))
                 || g.not_desc.iter().any(|t| !has_descendant(n, eq(t.as_bytes())))
                 || g.not_anc.iter().any(|t| !has_ancestor(n, eq(t.as_bytes())))
                 || g.child_equals.iter().any(|(t, v)| has_child_equal(n, t, v))
+                || g.text_atoms(n)
         })
     }
 }
@@ -224,7 +238,12 @@ impl AttrTests {
 }
 
 impl UnionTest {
-    fn test(&self, v: &[u8]) -> bool {
+    /// `value`: the union's first attribute value, None when the element has none of them.
+    fn test(&self, value: Option<Cow<[u8]>>) -> bool {
+        if value.is_none() && self.guarded {
+            return false;
+        }
+        let v = &value.unwrap_or(Cow::Borrowed(&[]))[..];
         let text = || std::str::from_utf8(v).expect("libxml2 stores UTF-8");
         match &self.kind {
             UnionKind::Contains(s) => v.windows(s.len().max(1)).any(|w| w == &s[..]) || s.is_empty(),

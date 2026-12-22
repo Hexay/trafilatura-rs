@@ -1,11 +1,11 @@
-//! trafilatura 2.3.1 json_metadata.py `normalize_authors`.
-use super::meta_regexes::{AUTHOR_EMAIL, AUTHOR_SPLIT};
+//! trafilatura 2.4.0 json_metadata.py `normalize_authors`.
+use super::meta_regexes::{AUTHOR_DATELINE, AUTHOR_EMAIL, AUTHOR_PREFIX, AUTHOR_REMOVE_NUMBERS, AUTHOR_SPLIT};
 use crate::dom::{Error, Result};
 use crate::py::case::title;
 use crate::trafilatura::json_metadata_authors::unicode_escape;
 use crate::trafilatura::meta_regexes::{
-    AUTHOR_EMOJI_REMOVE, AUTHOR_PREFIX, AUTHOR_REMOVE_NICKNAME, AUTHOR_REMOVE_NUMBERS, AUTHOR_REMOVE_PREPOSITION,
-    AUTHOR_REMOVE_SPECIAL, AUTHOR_REPLACE_JOIN, AUTHOR_TWITTER, HTML_STRIP_TAGS,
+    AUTHOR_EMOJI_REMOVE, AUTHOR_REMOVE_NICKNAME, AUTHOR_REMOVE_PREPOSITION, AUTHOR_REMOVE_SPECIAL, AUTHOR_REPLACE_JOIN,
+    AUTHOR_TWITTER, HTML_STRIP_TAGS,
 };
 use crate::trafilatura::text::trim;
 use crate::trafilatura::xml_unescape::unescape;
@@ -13,7 +13,8 @@ use crate::trafilatura::xml_unescape::unescape;
 /// `normalize_authors`: the updated author string ("; "-separated), or `current_authors` unchanged.
 pub fn normalize_authors(current_authors: Option<&str>, author_string: &str) -> Result<Option<String>> {
     let keep = || Ok(current_authors.map(str::to_owned));
-    if author_string.to_lowercase().starts_with("http") || AUTHOR_EMAIL.match_(author_string).is_some() {
+    let lowered = author_string.to_lowercase();
+    if lowered.starts_with("http") || lowered.starts_with("www.") {
         return keep();
     }
     let mut new_authors: Vec<String> =
@@ -30,7 +31,8 @@ pub fn normalize_authors(current_authors: Option<&str>, author_string: &str) -> 
     if author_string.contains("&#") || author_string.contains("&amp;") {
         author_string = unescape(&author_string);
     }
-    let author_string = HTML_STRIP_TAGS.sub(&author_string, "");
+    let author_string = AUTHOR_EMAIL.sub(&HTML_STRIP_TAGS.sub(&author_string, ""), "");
+    let author_string = AUTHOR_DATELINE.sub(&author_string, "");
     for author in AUTHOR_SPLIT.split(&author_string) {
         let mut author = trim(author);
         author = AUTHOR_EMOJI_REMOVE.sub(&author, "");

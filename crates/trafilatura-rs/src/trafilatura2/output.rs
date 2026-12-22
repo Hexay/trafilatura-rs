@@ -1,13 +1,13 @@
-//! trafilatura 2.3.1 core.py `determine_returnstring` (with `_yaml_scalar`) and xml.py `build_json_output`, for
-//! txt, markdown and json.
+//! trafilatura 2.4.0 core.py `determine_returnstring` (with `_yaml_scalar`), xml.py `build_json_output` and
+//! `xmltocsv`, htmlprocessing.py `build_html_output`.
 use super::xml::xmltotxt;
-use super::xml_output::xml_output;
+use super::xml_output::{meta_fields, meta_items, remove_empty_elements, xml_output};
 use crate::dom::{Ctx, Error, Node, Result};
 use crate::py;
 use crate::py::value::{dump_str, Value};
-use crate::trafilatura::csv_output::csv_output;
+use crate::trafilatura::csv_output;
 use crate::trafilatura::document::Document;
-use crate::trafilatura::html_output::html_output;
+use crate::trafilatura::html_output::html_document;
 use crate::trafilatura::settings::{Format, Options};
 use crate::trafilatura::text::normalize_unicode;
 
@@ -61,7 +61,6 @@ fn build_json_output(ctx: &Ctx, doc: &Document, with_metadata: bool) -> Result<S
             ("id", doc.id.clone()),
             ("license", doc.license.clone()),
             ("comments", comments),
-            ("raw_text", doc.raw_text.clone()),
             ("text", text),
             ("language", doc.language.clone()),
             ("image", doc.image.clone()),
@@ -89,22 +88,52 @@ fn build_json_output(ctx: &Ctx, doc: &Document, with_metadata: bool) -> Result<S
     Ok(out)
 }
 
+/// `xmltocsv`.
+fn xmltocsv(ctx: &Ctx, doc: &Document, formatting: bool) -> Result<String> {
+    let posttext = text_of(ctx, doc.body, formatting)?;
+    let commentstext = text_of(ctx, doc.commentsbody, formatting)?;
+    let mut fields = csv_output::csv_fields(doc, &posttext, &commentstext)?;
+    fields.extend([
+        csv_output::field(&doc.author)?,
+        csv_output::field(&doc.description)?,
+        csv_output::field(&doc.sitename)?,
+        csv_output::text(&join_semicolon(&doc.categories)?),
+        csv_output::text(&join_semicolon(&doc.tags)?),
+        csv_output::field(&doc.language)?,
+        csv_output::field(&doc.filedate)?,
+    ]);
+    csv_output::writerow(&fields)
+}
+
+/// `build_html_output`: the comments follow the body as a `section`.
+fn build_html_output(ctx: &Ctx, doc: &Document, with_metadata: bool) -> Result<String> {
+    let cleaned_copy = |node: Option<Node>| -> Result<Node> {
+        let copy = node.expect("extracted body").deep_copy(ctx);
+        remove_empty_elements(ctx, copy)?;
+        Ok(copy)
+    };
+    let (body, comments) = (cleaned_copy(doc.body)?, cleaned_copy(doc.commentsbody)?);
+    if !comments.is_empty() || !py::strip(&comments.text().unwrap_or_default()).is_empty() {
+        comments.set_tag("section")?;
+        comments.set("class", Some("comments"))?;
+        body.append(comments)?;
+    }
+    let meta = if with_metadata { Some(meta_items(doc)?) } else { None };
+    html_document(ctx, body, meta.as_deref(), true)
+}
+
 /// `determine_returnstring`: the output string, NFC-normalized.
 pub fn determine_returnstring(ctx: &Ctx, doc: &Document, opts: &Options) -> Result<String> {
     let out = match opts.format {
         Format::Json => build_json_output(ctx, doc, opts.with_metadata)?,
         Format::Xml => xml_output(ctx, doc)?,
-        Format::Html => html_output(ctx, doc, opts.with_metadata, true)?,
-        Format::Csv => csv_output(
-            doc,
-            &text_of(ctx, doc.body, opts.formatting)?,
-            &text_of(ctx, doc.commentsbody, opts.formatting)?,
-        )?,
+        Format::Html => build_html_output(ctx, doc, opts.with_metadata)?,
+        Format::Csv => xmltocsv(ctx, doc, opts.formatting)?,
         Format::Txt | Format::Markdown => {
             let mut out = String::new();
             if opts.with_metadata {
                 out.push_str("---\n");
-                for (name, value) in doc.header_fields() {
+                for (name, value) in meta_fields(doc) {
                     if value.truthy() {
                         let rendered = value.as_str().map_or_else(|| value.to_py_str(), yaml_scalar);
                         out.push_str(&format!("{name}: {rendered}\n"));

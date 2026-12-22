@@ -31,11 +31,12 @@ TABLES = {
     "DIGIT": surrogate_safe(str.isdigit),
     "PRINTABLE": surrogate_safe(str.isprintable),
 }
-# `gen_unicode_tables.py meta > crates/trafilatura-rs/src/py/tables_meta.rs` (Python 3.13: trafilatura 2.3.1's
+# `gen_unicode_tables.py meta > crates/trafilatura-rs/src/py/tables_meta.rs` (Python 3.13: trafilatura 2.4.0's
 # metadata and output helpers)
 TABLES_META = {
     "ALPHA": surrogate_safe(str.isalpha),
     "PUNCT": surrogate_safe(lambda c: unicodedata.category(c)[0] == "P"),
+    "MARK": surrogate_safe(lambda c: unicodedata.category(c)[0] == "M"),
 }
 
 

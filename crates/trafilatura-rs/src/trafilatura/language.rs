@@ -1,4 +1,4 @@
-//! `target_language` (utils.py and external.py, identical in 1.11 and 2.3.1): `check_html_lang`, `language_filter`
+//! `target_language` (utils.py and external.py, identical in 1.11 and 2.4.0): `check_html_lang`, `language_filter`
 //! and the jusText stoplist `try_justext` picks. Language detection itself is a `Hooks` leaf (py3langid).
 use super::document::Document;
 use super::filters::py_lower;

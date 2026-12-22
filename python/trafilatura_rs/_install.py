@@ -58,9 +58,10 @@ def install():
     mismatch = mismatched_versions()
     if mismatch:
         pairs = ", ".join(f"trafilatura {t} + lxml {x}" for t, x in sorted(REPRODUCES))
-        warnings.warn(f"trafilatura_rs reproduces {pairs}, each with justext {REPRODUCES_JUSTEXT}, but found "
+        needs = "; ".join(f"{t} needs justext {v}" for t, v in REPRODUCES_JUSTEXT.items())
+        warnings.warn(f"trafilatura_rs reproduces {pairs} ({needs}), but found "
                       f"{mismatch}; trafilatura left unpatched. "
-                      'Install a matching pair with: pip install "trafilatura-rs[trafilatura2]" (2.3.1) or '
+                      'Install a matching pair with: pip install "trafilatura-rs[trafilatura2]" (2.4.0) or '
                       '"trafilatura-rs[trafilatura]" (1.11.0)', RuntimeWarning, stacklevel=2)
         return None
     originals = {name: fn for name in TARGETS if (fn := original(name)) is not None}
