@@ -28,7 +28,8 @@ The extras pin the versions trafilatura-rs is checked against:
 | Package | `[trafilatura]` | `[trafilatura2]` |
 |---|---|---|
 | trafilatura | 1.11.0 | 2.3.1 |
-| lxml | 6.1.3 | 6.1.3 |
+| lxml | 6.0.0 to 6.2.1 | 6.0.0 to 6.2.1 |
+| justext | 3.0.2 | 3.0.2 |
 | htmldate (metadata) | 1.11.0 | 1.11.0 or newer, via trafilatura 2.3.1 |
 
 Wheels are built for Linux (glibc and musl, x86_64 and aarch64), macOS (x86_64 and arm64) and Windows (x64 and
@@ -100,11 +101,13 @@ Version guards keep results exact when other package versions are installed:
 
 | Guard | Accepts | Otherwise |
 |---|---|---|
-| `REPRODUCES` | trafilatura 1.11.0 or 2.3.1 with lxml 6.0.0 to 6.1.3 | every call runs Python; `install()` warns and patches nothing |
+| `REPRODUCES` | trafilatura 1.11.0 or 2.3.1 with lxml 6.0.0 to 6.2.1 | every call runs Python; `install()` warns and patches nothing |
+| `REPRODUCES_JUSTEXT` | justext 3.0.2, whose paragraph classifier is ported | the same |
 | `REPRODUCES_METADATA` | htmldate 1.11.0 | metadata calls and `find_date` run Python |
-| `REPRODUCES_DATES` | dateparser 1.5.0, python-dateutil 4.0.0 | htmldate's dateparser and dateutil calls run Python |
+| `REPRODUCES_DATES` | dateparser 1.5.1, python-dateutil 4.0.0 | htmldate's dateparser and dateutil calls run Python |
+| courlan (checked per call) | 1.4.0 | link resolution calls the installed courlan |
 
-The guards are in `trafilatura_rs._versions`. `REPRODUCES` accepts every lxml 6.0.x and 6.1.x release, because
+The guards are in `trafilatura_rs._versions`. `REPRODUCES` accepts every lxml 6.0.x, 6.1.x and 6.2.x release up to 6.2.1, because
 trafilatura's output under each one equals its output under 6.1.3 on the full corpus. Metadata also needs Python
 3.11+. Differences between the two trafilatura versions are documented in
 [docs/trafilatura-2x-diff.md](https://github.com/Hexay/trafilatura-rs/blob/main/docs/trafilatura-2x-diff.md) and

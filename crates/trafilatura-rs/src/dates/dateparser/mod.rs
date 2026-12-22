@@ -1,4 +1,4 @@
-//! `DateDataParser.get_date_data(s)` with htmldate's settings (dateparser 1.5.0): a port of the whole call
+//! `DateDataParser.get_date_data(s)` with htmldate's settings (dateparser 1.5.1): a port of the whole call
 //! (date.rs, from locales.txt and unicode.txt), and in front of it, the proof below.
 //!
 //! The proof: when `get_date_data(s)` returns no date because no locale accepts the string. A locale accepts a string only if every token it splits off is a dictionary word, a

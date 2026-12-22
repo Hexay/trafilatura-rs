@@ -1,4 +1,4 @@
-//! Expected values from python-dateutil 4.0.0 / dateparser 1.5.0; harness/diff_dates.py checks the whole corpus.
+//! Expected values from python-dateutil 4.0.0 / dateparser 1.5.1; harness/diff_dates.py checks the whole corpus.
 use super::dateutil::{parse, Default};
 use super::{external_date_is_none, has_date_cue};
 use crate::py::datetime::DateTime;

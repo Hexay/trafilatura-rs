@@ -21,8 +21,16 @@ impl Default for Urls<'_> {
     }
 }
 
+/// Whether the installed courlan is the release these shortcuts follow (1.5 rewrote both functions).
+fn native(hooks: &dyn Hooks) -> bool {
+    hooks.courlan().is_none_or(|v| v == "1.4.0")
+}
+
 /// `courlan.get_base_url(url)`; `Err(Error::Value)` where it raises ValueError.
 pub fn get_base_url(hooks: &dyn Hooks, url: &str) -> Result<String> {
+    if !native(hooks) {
+        return hooks.get_base_url(url);
+    }
     let unescaped = unescape(url);
     match urlsplit(&unescaped) {
         Some(s) if s.scheme.is_empty() => Ok(s.netloc.to_owned()),
@@ -45,6 +53,9 @@ fn fix_natively(baseurl: &str, url: &str) -> Option<String> {
 
 /// `courlan.fix_relative_urls(baseurl, url)`; `Err(Error::Value)` where it raises ValueError.
 pub fn fix_relative_urls(hooks: &dyn Hooks, baseurl: &str, url: &str) -> Result<String> {
+    if !native(hooks) {
+        return hooks.fix_relative_urls(baseurl, url);
+    }
     if url.starts_with('{') {
         return Ok(url.to_owned());
     }

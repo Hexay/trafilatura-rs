@@ -106,6 +106,11 @@ with `uv pip install --target <dir> lxml==X`, rerun the `final:balanced_comments
 `meta:balanced_md_comments` and `meta:balanced_json` references (and the 2.3.1 ones) with `PYTHONPATH=<dir>`, and
 compare them with the 6.1.3 files. Rust output does not depend on lxml, so no Rust run is needed.
 
+jusText and courlan are ported, not called, so their releases are guarded the other way: `REPRODUCES_JUSTEXT` keeps
+every call on Python at another justext (5.x changed stoplists and whitespace handling), and
+`trafilatura/links.rs` answers natively only at courlan 1.4.0 (`Hooks::courlan`). Check a fresh
+`pip install "trafilatura-rs[trafilatura2]"` before a release: the extras leave unpinned packages to pip.
+
 ## Benchmark
 
 `tools/bench.sh [N]` runs trafilatura 1.11 with datatrove's arguments, the same call after `trafilatura_rs.install()`,
