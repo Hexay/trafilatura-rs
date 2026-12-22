@@ -28,7 +28,7 @@ fn extract_json_author(elemtext: &str, pattern: &Pattern) -> Result<Option<Strin
 }
 
 /// The strings of a `[...]` body matched by JSON_TYPE or JSON_CATEGORY.
-fn list_strings<'t>(body: Option<&'t str>) -> Vec<&'t str> {
+fn list_strings(body: Option<&str>) -> Vec<&str> {
     JSON_STRING.findall(body.unwrap_or_default())
 }
 

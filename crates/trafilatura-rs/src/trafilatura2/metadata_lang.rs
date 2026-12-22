@@ -29,8 +29,10 @@ pub fn extract_language(tree: Node) -> Option<String> {
         return Some(code);
     }
     let metas: Vec<Node> = tree.iter(&["meta"]).collect();
-    let mut contents =
-        declared(&metas, "http-equiv", "content-language").chain(declared(&metas, "property", "og:locale"));
-    let code = contents.find_map(code_of);
-    code
+    for content in declared(&metas, "http-equiv", "content-language").chain(declared(&metas, "property", "og:locale")) {
+        if let Some(code) = code_of(content) {
+            return Some(code);
+        }
+    }
+    None
 }
