@@ -3,10 +3,12 @@ import os
 from importlib.metadata import PackageNotFoundError, version
 
 # The (trafilatura, lxml) pairs whose output trafilatura_rs reproduces; Python trafilatura's output depends on both.
-# Every lxml 6.0/6.1 release gives trafilatura output identical to 6.1.3's (bundled libxml2 2.14.4-2.14.6), checked on
-# the full corpus (see CONTRIBUTING.md, Parity).
-_LXML = ("6.0.0", "6.0.1", "6.0.2", "6.0.3", "6.0.4", "6.1.0", "6.1.1", "6.1.2", "6.1.3")
+# Every lxml 6.0/6.1/6.2 release gives trafilatura output identical to 6.1.3's (bundled libxml2 2.14.4-2.14.6), checked
+# on the full corpus (see CONTRIBUTING.md, Parity).
+_LXML = ("6.0.0", "6.0.1", "6.0.2", "6.0.3", "6.0.4", "6.1.0", "6.1.1", "6.1.2", "6.1.3", "6.2.0", "6.2.1")
 REPRODUCES = frozenset((trafilatura, lxml) for trafilatura in ("1.11.0", "2.3.1") for lxml in _LXML)
+# The ported jusText, which both trafilatura versions call; later releases changed stoplists and whitespace handling.
+REPRODUCES_JUSTEXT = "3.0.2"
 # The trafilatura version reproduced when trafilatura isn't installed.
 DEFAULT_TRAFILATURA = "2.3.1"
 # With metadata, also the ported htmldate, the version both trafilatura 1.11.0 and 2.3.1 resolve (courlan, dateparser
@@ -14,7 +16,7 @@ DEFAULT_TRAFILATURA = "2.3.1"
 REPRODUCES_METADATA = {"htmldate": "1.11.0"}
 # The native date shortcuts (see docs/metadata-formats-scope.md) answer for these versions only; at any other, the
 # dateparser and python-dateutil calls all run in Python, so output still follows the installed packages.
-REPRODUCES_DATES = {"dateparser": "1.5.0", "python-dateutil": "4.0.0"}
+REPRODUCES_DATES = {"dateparser": "1.5.1", "python-dateutil": "4.0.0"}
 # With target_language, the native py3langid classify (trafilatura_rs/_langid.py) answers for this version only.
 REPRODUCES_LANGID = "0.4.0"
 
@@ -35,12 +37,15 @@ def engine():
 
 def _pair_mismatch():
     traf, lxml = _installed_version("trafilatura"), _installed_version("lxml")
-    if traf is None or (traf, lxml) in REPRODUCES:
+    if traf is None:
         return {}
-    if traf not in {t for t, _ in REPRODUCES}:
-        mismatch = {"trafilatura": traf}
-        return mismatch if lxml in {x for _, x in REPRODUCES} else {**mismatch, "lxml": lxml}
-    return {"lxml": lxml}
+    mismatch = {} if traf in {t for t, _ in REPRODUCES} else {"trafilatura": traf}
+    if lxml not in {x for _, x in REPRODUCES}:
+        mismatch["lxml"] = lxml
+    justext = _installed_version("justext")
+    if not mismatch and justext != REPRODUCES_JUSTEXT:
+        mismatch["justext"] = justext
+    return mismatch
 
 
 def mismatched_versions(with_metadata=False):

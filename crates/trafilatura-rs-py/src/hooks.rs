@@ -4,7 +4,7 @@ use crate::{dates, langid, memo};
 use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use trafilatura_rs::dom::{Error, Result};
 use trafilatura_rs::hooks::Hooks;
 use trafilatura_rs::justext::Stoplist;
@@ -137,6 +137,14 @@ impl Hooks for PyHooks {
             kwargs.set_item("fast", true)?;
             func(py, "trafilatura.metadata", "extract_domain")?.call((url,), Some(&kwargs))?.extract()
         })
+    }
+
+    fn courlan(&self) -> Option<&str> {
+        static INSTALLED: OnceLock<String> = OnceLock::new();
+        let lookup = |py: Python<'_>| -> PyResult<String> {
+            py.import("trafilatura_rs._versions")?.call_method1("_installed_version", ("courlan",))?.extract()
+        };
+        Some(INSTALLED.get_or_init(|| Python::attach(lookup).unwrap_or_default()))
     }
 
     fn fix_relative_urls(&self, baseurl: &str, url: &str) -> Result<String> {

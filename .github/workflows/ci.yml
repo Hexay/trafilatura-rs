@@ -32,7 +32,7 @@ jobs:
       matrix:
         python: ["3.13", "3.14"]
         trafilatura: ["1.11.0", "2.3.1"]
-        lxml: ["6.1.3"]
+        lxml: ["6.2.1"]
         include:
           - trafilatura: "1.11.0"
             extra: test

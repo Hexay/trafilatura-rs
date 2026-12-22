@@ -10,7 +10,7 @@ import importlib
 import sys
 import warnings
 
-from ._versions import REPRODUCES, mismatched_versions
+from ._versions import REPRODUCES, REPRODUCES_JUSTEXT, mismatched_versions
 
 # drop-in name -> (module defining the original, attribute)
 TARGETS = {
@@ -58,7 +58,8 @@ def install():
     mismatch = mismatched_versions()
     if mismatch:
         pairs = ", ".join(f"trafilatura {t} + lxml {x}" for t, x in sorted(REPRODUCES))
-        warnings.warn(f"trafilatura_rs reproduces {pairs} but found {mismatch}; trafilatura left unpatched. "
+        warnings.warn(f"trafilatura_rs reproduces {pairs}, each with justext {REPRODUCES_JUSTEXT}, but found "
+                      f"{mismatch}; trafilatura left unpatched. "
                       'Install a matching pair with: pip install "trafilatura-rs[trafilatura2]" (2.3.1) or '
                       '"trafilatura-rs[trafilatura]" (1.11.0)', RuntimeWarning, stacklevel=2)
         return None

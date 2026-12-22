@@ -48,7 +48,8 @@ Other outputs (`trafilatura_rs.verified_outputs()`):
 | Target language | `target_language="en"` (any str) with txt, and with JSON with metadata | default, precision, recall, fast |
 
 Relative link targets and image sources are resolved as courlan and `urllib.parse` do: natively for the common URL
-shapes, through Python for the rest.
+shapes with courlan 1.4.0, through Python for the rest and with any other courlan (1.5.0 resolves scheme-less links
+to other hosts differently).
 
 With `target_language`, the `<meta>` language check, jusText's language stoplist and the language filter run in Rust.
 Detection is py3langid 0.4.0's `classify`, ported: the port scores in f64 and bounds the float32 rounding numpy's

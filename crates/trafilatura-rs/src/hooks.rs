@@ -58,6 +58,12 @@ pub trait Hooks: Sync {
         unsupported("courlan")
     }
 
+    /// The installed courlan version: `trafilatura::links` answers natively only for the release it follows.
+    /// `None` vouches for that release.
+    fn courlan(&self) -> Option<&str> {
+        None
+    }
+
     /// `courlan.fix_relative_urls(baseurl, url)`, for links `py::urllib` leaves to Python.
     fn fix_relative_urls(&self, baseurl: &str, url: &str) -> Result<String> {
         let _ = (baseurl, url);

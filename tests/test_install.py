@@ -34,7 +34,7 @@ def test_install_patches_earlier_imported_copies():
     assert not trafilatura_rs.is_installed() and trafilatura.extract is _REF["extract"]
 
 
-@pytest.mark.parametrize("pkg,ver", [("trafilatura", "2.2.0"), ("lxml", "5.3.0")])
+@pytest.mark.parametrize("pkg,ver", [("trafilatura", "2.2.0"), ("lxml", "5.3.0"), ("justext", "5.1.0")])
 def test_mismatched_versions_stay_on_python(monkeypatch, pkg, ver):
     from trafilatura_rs import _versions
 
