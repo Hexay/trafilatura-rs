@@ -91,7 +91,11 @@ fn build_xml_output(ctx: &Ctx, doc: &Document, body: Node) -> Result<Node> {
 
 /// The end of `control_xml_output`: sanitize, round-trip through CONTROL_PARSER, pretty-print, strip.
 pub fn serialize_xml(ctx: &Ctx, output: Node) -> Result<String> {
-    let output = sanitize_tree(output)?;
+    reparse_xml(ctx, sanitize_tree(output)?)
+}
+
+/// `control_xml_output` after `sanitize_tree`.
+pub fn reparse_xml(ctx: &Ctx, output: Node) -> Result<String> {
     // an XMLSyntaxError escapes extract(): Python raises it
     let reparsed = ctx.parse_xml_noblanks(&output.tostring(Method::Xml, true))?;
     Ok(py::strip(&reparsed.tostring_pretty()).to_owned())

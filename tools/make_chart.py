@@ -1,6 +1,6 @@
 """README benchmark chart from tools/bench.sh reports, so bar lengths and labels come from the same numbers.
 usage: make_chart.py collect DATA.json VERSION REPORT...   median over runs of each engine's mean CPU ms/doc, from saved
-                                                           bench.sh stdout (VERSION: 1.11.0 or 2.3.1), merged into DATA
+                                                           bench.sh stdout (VERSION: 1.11.0 or 2.4.0), merged into DATA
        make_chart.py svg DATA.json > docs/assets/extract-speed.svg
 Colors: accent and de-emphasis gray checked with the dataviz validator against #fcfcfb/#ffffff and #1a1a19/#0d1117."""
 import json
@@ -81,7 +81,7 @@ def bar(x, y, length, cls, tip):
 def rows_for(data):
     """[(group heading, [(label, ms, accent, value text)])] in display order."""
     groups = []
-    for version in ("1.11.0", "2.3.1"):
+    for version in ("1.11.0", "2.4.0"):
         v = data["versions"].get(version)
         if not v:
             continue

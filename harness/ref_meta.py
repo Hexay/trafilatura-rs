@@ -1,5 +1,5 @@
 """Parity for the markdown / metadata / json configs and the option extras (harness/meta_configs.py): the installed
-Python trafilatura (1.11 in .venv, 2.3.1 in .venv-t23) vs the Rust core reproducing it (through the extension module,
+Python trafilatura (1.11 in .venv, 2.4.0 in .venv-t23) vs the Rust core reproducing it (through the extension module,
 so htmldate's dateutil/dateparser leaves run as callbacks into Python).
   ref_meta.py ref  docs.jsonl out.jsonl <cfg>    trafilatura.extract(input, **kwargs_for(cfg, doc))
   ref_meta.py rust docs.jsonl out.jsonl <cfg>    the same call's Rust plan (trafilatura_rs._api), no fallback

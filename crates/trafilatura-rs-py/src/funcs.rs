@@ -19,7 +19,7 @@ pub fn html2txt(py: Python<'_>, html: &str, engine: &str, clean: bool) -> PyResu
         let Some(tree) = engine.load_html(&ctx, html) else { return Ok(String::new()) };
         match engine {
             Engine::V1_11 => trafilatura::baseline::html2txt(&ctx, tree, clean),
-            Engine::V2_3 => trafilatura2::baseline::html2txt(&ctx, tree, clean, false),
+            Engine::V2_4 => trafilatura2::baseline::html2txt(&ctx, tree, clean, false),
         }
     })
     .map_err(to_py_err)
@@ -34,7 +34,7 @@ pub fn baseline(py: Python<'_>, html: &str, engine: &str) -> PyResult<(Vec<Strin
         let Some(tree) = engine.load_html(&ctx, html) else { return Ok((Vec::new(), String::new())) };
         let (body, text, _) = match engine {
             Engine::V1_11 => trafilatura::baseline::baseline(&ctx, tree)?,
-            Engine::V2_3 => trafilatura2::baseline::baseline(&ctx, tree)?,
+            Engine::V2_4 => trafilatura2::baseline::baseline(&ctx, tree)?,
         };
         Ok((body.children().into_iter().map(|p| p.text().unwrap_or_default()).collect(), text))
     })
@@ -67,7 +67,7 @@ pub fn extract_metadata<'py>(
             let Some(tree) = engine.load_html(&ctx, html) else { return Ok(None) };
             let doc = match engine {
                 Engine::V1_11 => trafilatura::metadata::extract_metadata(&ctx, tree, &req, &opts)?,
-                Engine::V2_3 => trafilatura2::metadata::extract_metadata(&ctx, tree, &req, &opts)?,
+                Engine::V2_4 => trafilatura2::metadata::extract_metadata(&ctx, tree, &req, &opts)?,
             };
             Ok(Some(convert::metadata_fields(&doc)))
         })

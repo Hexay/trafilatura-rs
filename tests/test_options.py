@@ -143,8 +143,9 @@ def test_xml_reparse_error():
     html = ("<html><body><article><h3>Formed: <st1:city>Graz</st1:city></h3><p>" + "Some text to keep. " * 20
             + "</p>" + "<p>More text to keep around here.</p>" * 5 + "</article></body></html>")
     assert_rust_parity([html], output_format="xml")
-    with pytest.raises(XMLSyntaxError, match="st1"):
-        trafilatura_rs.extract(html, output_format="xml")
+    if V1:  # 2.4 no longer lets the prefix through
+        with pytest.raises(XMLSyntaxError, match="st1"):
+            trafilatura_rs.extract(html, output_format="xml")
 
 
 def test_max_tree_size():

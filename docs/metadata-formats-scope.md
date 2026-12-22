@@ -1,10 +1,11 @@
-# Metadata, JSON and Markdown output: scope (trafilatura 1.11.0 and 2.3.1)
+# Metadata, JSON and Markdown output: scope (trafilatura 1.11.0 and 2.4.0)
 
 What `with_metadata=True`, `output_format="json"` and `output_format="markdown"` touch, and how the port keeps them
-byte-exact. Written against 1.11.0; trafilatura 2.3.1 follows the same structure, and its changes are listed in
-[trafilatura-23-diff.md](trafilatura-23-diff.md) (Markdown, Metadata, Output). Both versions resolve htmldate 1.11.0,
-so the htmldate port, the courlan/dateutil/dateparser callbacks (with their native shortcuts) and every caveat below apply to both. 2.3.1 adds one
-callback, `trafilatura.utils.safe_base_url`, and its `trafilatura2/` modules reuse the 1.11 code where behaviour is
+byte-exact. Written against 1.11.0; trafilatura 2.4.0 follows the same structure, and its changes are listed in
+[trafilatura-23-diff.md](trafilatura-23-diff.md) and [trafilatura-24-diff.md](trafilatura-24-diff.md). Both versions resolve htmldate 1.11.0,
+so the htmldate port, the courlan/dateutil/dateparser callbacks (with their native shortcuts) and every caveat below apply to both. 2.4.0 follows
+courlan 1.5.0 where 1.11.0 follows 1.4.0, detects the language whenever metadata is requested and py3langid is
+installed, and its `trafilatura2/` modules reuse the 1.11 code where behaviour is
 unchanged. Its regexes, XPaths and `str.isalpha`/punctuation tables come from `harness/gen_meta23.sh`.
 
 ## Call graph
@@ -132,21 +133,24 @@ Whole calls, decided by `trafilatura_rs.supports()`:
 - `date_extraction_params` with keys beyond `original_date`, `extensive_search`, `max_date` (`"YYYY-MM-DD"`, required)
   and `url`, or a custom `outputformat` / `min_date`.
 - Blacklists other than a set/frozenset/list/tuple of str; `prune_xpath` other than str or a list/tuple of str.
-- 2.3.1 with a truthy `max_tree_size` argument (Python raises; `MAX_TREE_SIZE` in a config is covered).
+- 2.4.0 with a truthy `max_tree_size` argument (Python raises; `MAX_TREE_SIZE` in a config is covered).
 - Metadata on Python < 3.11 (`fromisoformat` grammar), and metadata without trafilatura installed (the callbacks
   need it).
 - Configuration × output combinations not in `VERIFIED_OUTPUTS` (`VERIFIED_FEATURES` with links/images).
 
-Single documents inside a covered call (`Unsupported` raised by the core, then rerun in Python). None of these
-occur on the 10,666-page corpus:
+Single documents inside a covered call (`Unsupported` raised by the core, then rerun in Python). On the 10,666-page
+corpus none of these occur with 1.11.0, and one page (a `Σ` title) with 2.4.0:
 
+- 2.4.0: `str.casefold()`, which de-duplicates tags and categories, on cased letters outside Latin (with IPA and
+  fullwidth forms), Greek, Cyrillic, Armenian, Georgian and Roman numerals. `harness/diff_casefold.py` checks the
+  native range per code point against each supported Python.
 - `str.title()` on a string containing `Σ` (Final_Sigma context rule not ported); with an `author_blacklist`,
   `str.lower()` on an author with cased letters outside long-stable Unicode blocks, or with a `Σ` whose nearest
   neighbor (past `'.:^` and backtick) is not ASCII, whitespace or a Latin, Greek or Cyrillic letter.
 - A `prune_xpath` expression containing NUL, or whose node-set holds a node type lxml has no Python type for.
 - A str with lone surrogates (lxml's parser takes them; Rust strings cannot).
 - xml output whose serialized tree lxml's re-parse rejects, or csv output containing NUL.
-- 2.3.1: a truthy non-str sitename (Python raises AttributeError from `lstrip`).
+- 2.4.0: a truthy non-str sitename (Python raises AttributeError from `lstrip`).
 - `\N{...}` escapes or lone surrogates produced by `normalize_authors`' `unicode_escape` decode.
 - JSON-LD nested deeper than 900 levels (Python's RecursionError limit) or with lone `\uD800`-style surrogates.
 - Python exceptions that `extract()` lets escape (odd JSON-LD sitename types, `';'.join` over non-str

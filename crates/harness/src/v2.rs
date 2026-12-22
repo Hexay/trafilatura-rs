@@ -1,4 +1,4 @@
-//! Stage replay of trafilatura 2.3.1's `trafilatura_sequence`, mirroring `run_stages` in harness/ref2_stages.py.
+//! Stage replay of trafilatura 2.4.0's `trafilatura_sequence`, mirroring `run_stages` in harness/ref2_stages.py.
 use super::{config, exc_name, ser};
 use trafilatura_rs::dom::{Ctx, Node};
 use trafilatura_rs::py;
@@ -7,10 +7,12 @@ use trafilatura_rs::trafilatura::htmlprocessing::Env;
 use trafilatura_rs::trafilatura::text::normalize_unicode;
 use trafilatura_rs::trafilatura2::baseline::{baseline, html2txt};
 use trafilatura_rs::trafilatura2::core::{
-    baseline_rescue, escalate, escalation_due, forum_thread_page, prepare_tree, prune_raw_tree,
+    baseline_rescue, count_deferred_lists, escalate, escalation_due, forum_thread_page, prune_raw_tree,
 };
-use trafilatura_rs::trafilatura2::external::compare_extraction;
-use trafilatura_rs::trafilatura2::htmlprocessing::prune_unwanted_nodes;
+use trafilatura_rs::trafilatura2::external::{compare_extraction, justext_rescue};
+use trafilatura_rs::trafilatura2::htmlprocessing::{prune_unwanted_nodes, tree_cleaning};
+use trafilatura_rs::trafilatura2::htmlprocessing_convert::convert_tags;
+use trafilatura_rs::trafilatura2::main_extractor::deferred_lists;
 use trafilatura_rs::trafilatura2::main_extractor_extract::extract_content;
 use trafilatura_rs::trafilatura2::settings::{Focus, Options};
 use trafilatura_rs::trafilatura2::utils::load_html;
@@ -42,9 +44,10 @@ pub fn run_stages(html: &str, cfg: &str) -> Vec<(&'static str, String)> {
         let tree = prune_raw_tree(&env, tree, is_forum)?;
         out.push((stage, ser(Some(tree))));
         stage = "clean";
-        let (mut cleaned, backup) = prepare_tree(&env, tree)?;
-        out.push((stage, ser(Some(backup))));
+        let mut cleaned = tree_cleaning(&ctx, tree.deep_copy(&ctx), &opts)?;
+        out.push((stage, ser(Some(cleaned))));
         stage = "convert";
+        cleaned = convert_tags(&ctx, cleaned, &opts, env.urls.hooks, env.urls.convert)?;
         out.push((stage, ser(Some(cleaned))));
         stage = "prune_comments";
         if opts.focus == Focus::Precision && !is_forum {
@@ -62,14 +65,16 @@ pub fn run_stages(html: &str, cfg: &str) -> Vec<(&'static str, String)> {
         let page_text = html2txt(&ctx, tree, true, true)?;
         assert_eq!(py::len(&page_text), trafilatura_rs::trafilatura2::baseline::html2txt_len(tree)?, "html2txt_len");
         out.push((stage, page_text.clone()));
+        stage = "justext";
+        out.push((stage, pair(&justext_rescue(&env, tree_cleaning(&ctx, tree.deep_copy(&ctx), &opts)?)?)));
         if !opts.fast {
             stage = "compare";
-            result = compare_extraction(&mut env, backup, tree.deep_copy(&ctx), result)?;
+            result = compare_extraction(&mut env, tree, result)?;
             out.push((stage, pair(&result)));
         }
         if py::len(&result.1) < opts.min_extracted_size && opts.focus != Focus::Precision {
             stage = "baseline";
-            result = baseline_rescue(&ctx, tree, result)?.0;
+            result = baseline_rescue(&ctx, tree, result, false)?.0;
             out.push((stage, pair(&result)));
         }
         let len_text = py::len(&result.1);
@@ -78,6 +83,11 @@ pub fn run_stages(html: &str, cfg: &str) -> Vec<(&'static str, String)> {
             if let Some(better) = escalate(&mut env, tree, len_text)? {
                 result = better;
             }
+            out.push((stage, pair(&result)));
+        }
+        stage = "deferred";
+        if !deferred_lists(result.0).is_empty() {
+            result = count_deferred_lists(result)?;
             out.push((stage, pair(&result)));
         }
         stage = "txt";

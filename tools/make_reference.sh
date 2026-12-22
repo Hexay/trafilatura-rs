@@ -4,7 +4,7 @@
 #       job = stages | final:<cfg> | stages2:<cfg> | final2:<cfg> | meta:<cfg> | meta2:<cfg> | funcs:<cfg>
 #             | funcs2:<cfg> | justext | readability
 #       (meta configs: harness/ref_meta.py CONFIGS, funcs: harness/ref_funcs.py list; meta2/funcs2: trafilatura
-#       2.3.1). Default: every job but meta and funcs.
+#       2.4.0). Default: every job but meta and funcs.
 # Each reference gets a <ref>.stamp of the Python package versions that produced it (harness/ref_stamp.py). An
 # existing reference is kept when its stamp matches the venv (or it has none: it is adopted); on a mismatch the job
 # stops unless FORCE=1. Each job takes a free light.lock slot for itself, REF_JOBS (2) at a time; don't wrap this

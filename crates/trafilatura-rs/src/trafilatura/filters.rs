@@ -1,4 +1,4 @@
-//! `bare_extraction`'s per-call filters, identical in 1.11 and 2.3.1: the URL blacklist and `only_with_metadata`
+//! `bare_extraction`'s per-call filters, identical in 1.11 and 2.4.0: the URL blacklist and `only_with_metadata`
 //! checks after metadata, `check_authors`, and the `prune_xpath` pass.
 use super::document::Document;
 use super::settings::Options;
@@ -69,7 +69,7 @@ pub fn check_authors(authors: &str, blacklist: &[String]) -> Result<Option<Strin
 }
 
 /// The attribute a version's removal reads first from each result item: 1.11's `prune_unwanted_nodes` reads `.tail`,
-/// 2.3.1's `delete_element` calls `.getparent()` (which lxml's smart strings have, so their `.tail` fails next).
+/// 2.4.0's `delete_element` calls `.getparent()` (which lxml's smart strings have, so their `.tail` fails next).
 #[derive(Clone, Copy)]
 pub enum FirstRead {
     Tail,

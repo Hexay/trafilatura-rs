@@ -5,6 +5,8 @@ import importlib
 import re
 from datetime import datetime
 
+from ._versions import REPRODUCES_LANGID, _installed_version
+
 _FORMATS = {"txt", "markdown", "json", "xml", "html", "csv"}
 _BARE_FORMATS = {"txt", "markdown", "json", "python"}
 # formats whose formatting flag the port doesn't take (json ignores it in 2.x but not in 1.11)
@@ -55,7 +57,8 @@ def _spec(kw, v1):
         "dedup": kw["deduplicate"], "lang": kw["target_language"],
         "max_tree_size": kw["max_tree_size"] if v1 else None,
         "url": kw["url"], "with_metadata": kw["with_metadata"] or implied,
-        "only_with_metadata": kw["only_with_metadata"], "date_params": kw["date_extraction_params"],
+        "only_with_metadata": kw["only_with_metadata"],
+        "date_params": merged_dates(kw["date_extraction_params"], v1),
         "author_blacklist": kw["author_blacklist"], "url_blacklist": kw["url_blacklist"],
         "max_file_size": None, **dict.fromkeys(_SIZES),
     }
@@ -106,6 +109,14 @@ def _strings(value):
     return None
 
 
+def merged_dates(params, v1, extensive=True):
+    """Date parameters as the engine completes them: 2.x fills a partial dict from set_date_params(extensive)."""
+    if v1 or not params or not isinstance(params, dict):
+        return params
+    today = datetime.now().strftime("%Y-%m-%d")
+    return {"original_date": True, "extensive_search": extensive, "max_date": today, **params}
+
+
 def _dates(params):
     """(max_date, flags differing from the port's defaults) for htmldate's find_date(**params), or None."""
     if not params:  # set_date_params(): today's local date
@@ -144,27 +155,32 @@ def _metadata(spec, rust, extra):
     return True
 
 
-def _language(lang):
-    """`extra` entries for target_language (none when falsy, as `if options.lang` reads it), or None when the port
-    has no path for it."""
-    if not lang:
+def _language(lang, v1, with_metadata):
+    """`extra` entries for target_language (none when falsy, as `if options.lang` reads it) and for the language 2.x
+    detects for the metadata; None when the port has no path."""
+    if not lang and (v1 or not with_metadata):
         return {}
-    if type(lang) is not str:
+    if not (lang is None or type(lang) is str):
         return None
     try:
         flag = importlib.import_module("trafilatura.core").LANGID_FLAG
     except (ImportError, AttributeError):
         return None
-    return {"lang": lang, "langid": flag} if type(flag) is bool else None
+    if type(flag) is not bool:
+        return None
+    # 2.x skips the filter for languages the installed py3langid cannot return, a list ported from one release
+    if lang and not v1 and flag and _installed_version("py3langid") != REPRODUCES_LANGID:
+        return None
+    return {"langid": flag} | ({"lang": lang} if lang else {})
 
 
-def _translate(spec, formats):
+def _translate(spec, formats, v1):
     """`_core.extract` keywords for an Extractor's attributes, or None."""
     fmt, focus, dedup, url = spec["format"], spec["focus"], spec["dedup"], spec["url"]
-    language = _language(spec["lang"])
+    language = _language(spec["lang"], v1, spec["with_metadata"])
     if fmt not in formats or focus not in _FOCUS or language is None:
         return None
-    if formats is _BARE_FORMATS and language:
+    if formats is _BARE_FORMATS and "lang" in language:
         return None  # bare_extraction with target_language is not verified
     if fmt in _PLAIN_FORMATS and spec["formatting"]:
         return None
@@ -222,7 +238,9 @@ def core_kwargs(kwargs, engine, bare=False):
     if ext is _UNSUPPORTED:
         return None
     spec = _spec(kw, v1) if ext is None else {f: getattr(ext, f, None) for f in _EXTRACTOR_FIELDS}
-    rust = _translate(spec, _BARE_FORMATS if bare else _FORMATS)
+    if ext is not None and not v1 and kw["url"] and kw["url"] != spec["url"]:
+        return None  # 2.4 applies the url argument on a copy of the options
+    rust = _translate(spec, _BARE_FORMATS if bare else _FORMATS, v1)
     prune, record_id = _prune_xpath(kw["prune_xpath"]), kw["record_id"]
     if rust is None or prune is None or not (record_id is None or isinstance(record_id, str)):
         return None

@@ -5,7 +5,7 @@ use crate::py::value::Value;
 
 const NULL: &str = "null";
 
-fn field(value: &Value) -> Result<String> {
+pub(crate) fn field(value: &Value) -> Result<String> {
     match value {
         Value::Str(s) if !s.is_empty() => Ok(s.clone()),
         _ if !value.truthy() => Ok(NULL.to_owned()),
@@ -14,7 +14,7 @@ fn field(value: &Value) -> Result<String> {
 }
 
 /// `csv.writer(output, delimiter="\t", quoting=csv.QUOTE_MINIMAL).writerow(fields)`.
-fn writerow(fields: &[String]) -> Result<String> {
+pub(crate) fn writerow(fields: &[String]) -> Result<String> {
     if fields.iter().any(|f| f.contains('\0')) {
         return Err(Error::Unsupported("NUL in a csv field".into()));
     }
@@ -34,8 +34,21 @@ fn writerow(fields: &[String]) -> Result<String> {
 
 /// The `xmltocsv` row for `posttext` / `commentstext` (both versions map empty values to "null").
 pub fn csv_output(doc: &Document, posttext: &str, commentstext: &str) -> Result<String> {
-    let text = |s: &str| if s.is_empty() { NULL.to_owned() } else { s.to_owned() };
-    let fields = [
+    writerow(&csv_fields(doc, posttext, commentstext)?)
+}
+
+/// `str or null`.
+pub(crate) fn text(s: &str) -> String {
+    if s.is_empty() {
+        NULL.to_owned()
+    } else {
+        s.to_owned()
+    }
+}
+
+/// The fields every version writes, in order.
+pub(crate) fn csv_fields(doc: &Document, posttext: &str, commentstext: &str) -> Result<Vec<String>> {
+    Ok(vec![
         field(&doc.url)?,
         field(&doc.id)?,
         field(&doc.fingerprint)?,
@@ -47,6 +60,5 @@ pub fn csv_output(doc: &Document, posttext: &str, commentstext: &str) -> Result<
         text(commentstext),
         field(&doc.license)?,
         field(&doc.pagetype)?,
-    ];
-    writerow(&fields)
+    ])
 }

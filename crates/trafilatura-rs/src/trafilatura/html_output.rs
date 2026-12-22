@@ -1,5 +1,5 @@
 //! output_format="html": htmlprocessing.py `convert_to_html` / `build_html_output` of trafilatura 1.11 (`v2`
-//! false) and 2.3.1. The Python exceptions raised here escape extract(), so they are reproduced.
+//! false) and 2.4.0. The Python exceptions raised here escape extract(), so they are reproduced.
 use super::document::Document;
 use super::xml_output::meta_items;
 use crate::dom::{Ctx, Error, Node, Result};
@@ -42,6 +42,7 @@ fn heading(rend: Option<String>) -> Result<String> {
 fn new_tag(elem: Node, v2: bool) -> Result<String> {
     let rend = elem.get("rend");
     Ok(match elem.tag() {
+        "list" if v2 && rend.as_deref() == Some("ol") => "ol".into(),
         "list" => "ul".into(),
         "item" => "li".into(),
         "code" => "pre".into(),
@@ -82,18 +83,24 @@ fn convert_to_html(ctx: &Ctx, tree: Node, v2: bool) -> Result<Node> {
     Ok(root)
 }
 
-/// `build_html_output`.
-pub fn html_output(ctx: &Ctx, doc: &Document, with_metadata: bool, v2: bool) -> Result<String> {
-    let html = convert_to_html(ctx, doc.body.expect("extracted body"), v2)?;
-    if with_metadata {
+/// 1.11 `build_html_output`.
+pub fn html_output(ctx: &Ctx, doc: &Document, with_metadata: bool) -> Result<String> {
+    let meta = if with_metadata { Some(meta_items(doc)?) } else { None };
+    if meta.iter().flatten().any(|(name, _)| matches!(*name, "categories" | "tags")) {
+        return Err(not_str("list"));
+    }
+    html_document(ctx, doc.body.expect("extracted body"), meta.as_deref(), false)
+}
+
+/// `build_html_output` from the body on: `meta` is `meta_items(document)` with metadata.
+pub fn html_document(ctx: &Ctx, body: Node, meta: Option<&[(&str, String)]>, v2: bool) -> Result<String> {
+    let html = convert_to_html(ctx, body, v2)?;
+    if let Some(meta) = meta {
         let head = ctx.element("head")?;
-        for (name, value) in meta_items(doc)? {
-            if !v2 && matches!(name, "categories" | "tags") {
-                return Err(not_str("list"));
-            }
-            let meta = head.sub_element("meta")?;
-            meta.set("name", Some(name))?;
-            meta.set("content", Some(&value))?;
+        for (name, value) in meta {
+            let item = head.sub_element("meta")?;
+            item.set("name", Some(name))?;
+            item.set("content", Some(value))?;
         }
         html.insert(0, head)?;
     }

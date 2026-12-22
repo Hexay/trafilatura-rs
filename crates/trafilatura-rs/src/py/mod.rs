@@ -61,6 +61,11 @@ pub fn is_punctuation(c: char) -> bool {
     in_table(&tables_meta::PUNCT, c)
 }
 
+/// `unicodedata.category(c)[0] == "M"` (Python 3.13, Unicode 15.1).
+pub fn is_mark(c: char) -> bool {
+    in_table(&tables_meta::MARK, c)
+}
+
 /// Python re `\w` as a `regex` character-class body: `format!("[{}]", *WORD_CLASS)` for `\w`, `[^...]` for `\W`.
 /// Rust's own `\w` also matches combining marks, which Python's does not.
 pub static WORD_CLASS: LazyLock<String> =

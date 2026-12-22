@@ -3,7 +3,7 @@
 use super::settings::Options;
 use super::text::trim;
 use crate::dom::{Node, Result};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const LRU_SIZE: usize = 4096;
 
@@ -14,6 +14,7 @@ pub struct Lru {
     order: BTreeMap<u64, String>,
     tick: u64,
     journal: Option<Journal>,
+    seen: Option<HashSet<String>>,
 }
 
 /// Every change since `begin`, as each key's previous (value, tick), so `rollback` can restore the state exactly.
@@ -91,6 +92,24 @@ impl Lru {
         let previous = self.get(key);
         self.put(key, previous.max(0) + 1);
         previous
+    }
+
+    /// 2.4 `options.dedup_seen = set()`: from here on `count_once` counts each text once.
+    pub fn begin_extraction(&mut self) {
+        self.seen = Some(HashSet::new());
+    }
+
+    /// 2.4 `duplicate_test`'s count: `increment`, or for a text already counted in this extraction the verdict
+    /// it got then.
+    pub fn count_once(&mut self, key: &str) -> i64 {
+        match &mut self.seen {
+            Some(seen) if seen.contains(key) => self.get(key) - 1,
+            Some(seen) => {
+                seen.insert(key.to_owned());
+                self.increment(key)
+            }
+            None => self.increment(key),
+        }
     }
 
     pub fn clear(&mut self) {

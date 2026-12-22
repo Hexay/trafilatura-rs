@@ -9,13 +9,14 @@ use std::sync::LazyLock;
 mod path;
 mod pred;
 mod pred_parse;
+mod pred_text;
 mod resolve;
 #[cfg(test)]
 mod tests;
 use path::Path;
 pub(crate) use pred::{parse_step, Step};
 #[cfg(test)]
-pub(crate) use tests::assert_planned;
+pub(crate) use tests::{assert_planned, assert_planned_first};
 
 pub(crate) static VERIFY: LazyLock<bool> = LazyLock::new(|| std::env::var_os("TRAFILATURA_RS_VERIFY_XPATH").is_some());
 
@@ -79,6 +80,8 @@ pub(crate) fn plan(expr: &str) -> Option<Plan> {
 }
 
 fn paths(e: &str) -> Option<Plan> {
+    // without positional predicates `x/descendant::a` selects the same nodes as `x//a`
+    let e = &e.replace("/descendant::", "//");
     path::parse_union(&split_union(e)).map(|(absolute, paths)| Plan::Paths { absolute, paths })
 }
 

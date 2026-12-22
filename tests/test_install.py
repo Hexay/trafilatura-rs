@@ -38,6 +38,8 @@ def test_install_patches_earlier_imported_copies():
 def test_mismatched_versions_stay_on_python(monkeypatch, pkg, ver):
     from trafilatura_rs import _versions
 
+    if pkg == "justext" and TRAFILATURA not in _versions.REPRODUCES_JUSTEXT:
+        pytest.skip("this trafilatura does not call jusText")
     real = _versions._installed_version
     monkeypatch.setattr(_versions, "_installed_version", lambda p: ver if p == pkg else real(p))
     assert trafilatura_rs.mismatched_versions() == {pkg: ver}
@@ -81,7 +83,9 @@ def test_supports():
     # Extractor: recall takes precedence, the call is favor_recall=True
     assert trafilatura_rs.supports(include_comments=False, favor_precision=True, favor_recall=True)
     assert trafilatura_rs.supports(include_comments=False, with_metadata=True, deduplicate=True)
-    assert not trafilatura_rs.supports(with_metadata=True, date_extraction_params={"original_date": False})
+    # 2.4 completes a partial dict from its defaults; 1.11 hands it to htmldate without a max_date
+    partial = trafilatura_rs.supports(with_metadata=True, date_extraction_params={"original_date": False})
+    assert partial == (not TRAFILATURA.startswith("1."))
     assert trafilatura_rs.supports(date_extraction_params={"original_date": False})  # ignored without metadata
     assert trafilatura_rs.supports(include_comments=False, output_format="markdown", favor_precision=True)
     assert trafilatura_rs.supports(output_format="json", with_metadata=True, favor_recall=True)
@@ -93,7 +97,7 @@ def test_supports():
 def test_markdown_without_formatting():
     kwargs = dict(include_comments=False, output_format="markdown", include_formatting=False)
     assert trafilatura_rs._api._rust_kwargs(kwargs, "1.11.0")[0]["output_format"] == "markdown"  # 1.11 forces it on
-    assert trafilatura_rs._api._rust_kwargs(kwargs, "2.3.1")[0]["output_format"] == "txt"
+    assert trafilatura_rs._api._rust_kwargs(kwargs, "2.4.0")[0]["output_format"] == "txt"
 
 
 @pytest.mark.parametrize("kwargs", [dict(output_format="markdown"), dict(output_format="json"),

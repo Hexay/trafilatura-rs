@@ -7,7 +7,7 @@ import sys
 from . import _core, _versions
 from ._api import bind, decoded
 from ._install import original
-from ._options import _dates, _strings
+from ._options import _dates, _strings, merged_dates
 
 _FIND_DATE_DEFAULTS = {"extensive_search": True, "original_date": False, "outputformat": "%Y-%m-%d", "url": None,
                        "verbose": False, "min_date": None, "max_date": None, "deferred_url_extractor": False}
@@ -81,7 +81,8 @@ def _metadata_kwargs(default_url, date_config, extensive, author_blacklist):
     """`_core.extract_metadata` keywords for these arguments, or None."""
     if not (default_url is None or isinstance(default_url, str)) or type(extensive) is not bool:
         return None
-    dates = _dates(date_config or None)  # falsy: set_date_params(extensive)
+    v1 = _versions.engine() == "1.11.0"
+    dates = _dates(merged_dates(date_config, v1, extensive) or None)  # falsy: set_date_params(extensive)
     authors = _strings(author_blacklist)
     if dates is None or authors is None:
         return None

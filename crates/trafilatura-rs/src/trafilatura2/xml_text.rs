@@ -1,11 +1,12 @@
-//! xml.py `replace_element_text` and the helpers it shares with `process_element` (list markers, tails, links,
+//! trafilatura 2.4.0 xml.py `replace_element_text` and the helpers it shares with `process_element` (list markers, tails, links,
 //! images). `fmt` is include_formatting (markdown).
 use super::settings::{INLINE_CARRIED, INLINE_CONSUMING, INLINE_FORMATTABLE};
+use super::text::text_chars_test;
 use super::xml::{NEWLINE_ELEMS, SEPARATORS};
 use super::xml_md::{code_fence, escape_block_start, escape_inline_specials, hi_html_tag, hi_marker, md_code, md_wrap};
 use crate::dom::{Ctx, Node, Result};
 use crate::py;
-use crate::trafilatura::text::text_chars_test;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// `_UNESCAPED_BRACKET_RE`: code spans (kept) or an unescaped bracket.
@@ -58,11 +59,32 @@ pub fn image_markup(el: Node, fmt: bool) -> String {
     md_link(&alt, Some(&el.get("src").unwrap_or_default()), true)
 }
 
-/// `_list_marker`: "N. " in an ordered list with formatting, else "- ", with nesting indent.
-pub fn list_marker(item: Node, fmt: bool) -> String {
-    let indent = "  ".repeat(item.iter_ancestors(&["list"]).count().saturating_sub(1));
-    if fmt && item.parent().is_some_and(|p| p.get("rend").as_deref() == Some("ol")) {
-        return format!("{indent}{}. ", item.iter_siblings(&["item"], true).count() + 1);
+/// `list_positions`: item numbers of the ordered lists met so far, one cache per `xmltotxt` call.
+pub type ListPositions = HashMap<Node, usize>;
+
+/// `_list_marker`: "N. " in an ordered list with formatting, no bullet for a description-list definition, else
+/// "- "; a nested marker is indented by the width of the enclosing item's marker.
+pub fn list_marker(item: Node, fmt: bool, positions: &mut ListPositions) -> String {
+    let indent = match item.iter_ancestors(&["item"]).next() {
+        Some(outer) => " ".repeat(py::len(&list_marker(outer, fmt, positions))),
+        None => "  ".repeat(item.iter_ancestors(&["list"]).count().saturating_sub(1)),
+    };
+    let parent = item.parent();
+    let rend = parent.and_then(|p| p.get("rend"));
+    if let Some(parent) = parent.filter(|_| fmt && rend.as_deref() == Some("ol")) {
+        if !positions.contains_key(&item) {
+            let mut position = 1;
+            for child in parent.children() {
+                positions.insert(child, position);
+                if child.tag() == "item" {
+                    position += 1;
+                }
+            }
+        }
+        return format!("{indent}{}. ", positions[&item]);
+    }
+    if rend.as_deref() == Some("dl") && item.get("rend").unwrap_or_default().starts_with("dd-") {
+        return format!("{indent}  ");
     }
     format!("{indent}- ")
 }
@@ -157,7 +179,7 @@ fn markdown_text(ctx: &Ctx, el: Node, text: String, in_cell: bool) -> Result<Str
                     lb.parent().expect("lb below code").remove(ctx, lb)?;
                 }
                 let fence = code_fence(&text, 3);
-                format!("{fence}\n{text}\n{fence}\n")
+                format!("{fence}{}\n{text}\n{fence}\n", el.get("rend").unwrap_or_default())
             } else {
                 md_code(&text)
             }
@@ -205,14 +227,21 @@ pub fn append_spaced(out: &mut Vec<String>, text: &str) {
 }
 
 /// `_append_tail`.
-pub fn append_tail(el: Node, out: &mut Vec<String>, in_cell: bool, in_item: bool, fmt: bool) {
+pub fn append_tail(
+    el: Node,
+    out: &mut Vec<String>,
+    in_cell: bool,
+    in_item: bool,
+    fmt: bool,
+    positions: &mut ListPositions,
+) {
     let Some(tail) = el.tail().filter(|t| !t.is_empty()) else { return };
     let tag = el.tag();
     let core = py::strip(&tail);
     if fmt && tag == "list" && in_item && !in_cell && !core.is_empty() {
         if let Some(parent) = el.parent() {
             // blank line and parent item indent, else CommonMark continues the last sub-item
-            let indent = " ".repeat(list_marker(parent, true).chars().count());
+            let indent = " ".repeat(py::len(&list_marker(parent, true, positions)));
             out.push(format!("\u{2424}\n{indent}{core}"));
             return;
         }

@@ -8,7 +8,7 @@
 # BENCH_CFG=<cfg> benches a harness/meta_configs.py config instead, without rs-trafilatura (BENCH_DOCS=<file>: another
 # corpus file, e.g. docs_raw.jsonl for the bytes configs).
 # BENCH_FUNC=<cfg> benches a harness/ref_funcs.py config (bare_extraction etc.) the same way, without rs-trafilatura.
-# V=23 benches trafilatura 2.3.1 (wheel in .venv-t23, no rs-trafilatura).
+# V=23 benches trafilatura 2.4.0 (wheel in .venv-t23, no rs-trafilatura).
 # INPUT=tree passes lxml.html.fromstring trees instead of str, parsed outside the timer (with V=23: 1.11 runs trees in
 # Python).
 # Installs a release build of the extension first (PROFILE=release tools/dev.sh py; a no-op when current; take

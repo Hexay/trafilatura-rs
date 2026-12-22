@@ -1,38 +1,65 @@
-//! trafilatura 2.3.1 json_metadata.py: JSON-LD metadata. As in 1.11 Python's dynamic typing is kept (wrong types
-//! raise, and `extract_metadata` swallows the exception, keeping the fields already set).
+//! trafilatura 2.4.0 json_metadata.py: JSON-LD metadata from parsed data (`extract_json`, `process_parent`); the
+//! text side (`normalize_json`, `extract_json_parse_error`) is in json_metadata_text. Malformed items are skipped
+//! since 2.4.0; what still raises is swallowed by `extract_metadata`, keeping the fields already set.
 use super::json_metadata_authors::normalize_authors;
+use super::meta_regexes::JSON_SCHEMA_ORG;
+use super::metadata_lang::language_code;
 use crate::dom::{Error, Result};
+use crate::py;
 use crate::py::json::{loads, LoadError};
-use crate::py::pyre::{group, Pattern};
 use crate::py::value::Value;
 use crate::trafilatura::document::Document;
-use crate::trafilatura::json_metadata::{
-    is_plausible_sitename, JSON_ARTICLE_SCHEMA, JSON_OGTYPE_SCHEMA, JSON_PUBLISHER_SCHEMA,
-};
-use crate::trafilatura::meta_regexes::{
-    HTML_STRIP_TAGS, JSON_AUTHOR_1, JSON_AUTHOR_2, JSON_AUTHOR_REMOVE, JSON_CATEGORY, JSON_HEADLINE, JSON_NAME,
-    JSON_PUBLISHER, JSON_SCHEMA_ORG, JSON_TYPE, JSON_UNICODE_REPLACE,
-};
-use crate::trafilatura::text::trim;
-use crate::trafilatura::xml_unescape::unescape;
+use crate::trafilatura::json_metadata::{is_plausible_sitename, JSON_OGTYPE_SCHEMA};
 
+const JSON_ARTICLE_SCHEMA: &[&str] = &[
+    "advertisercontentarticle",
+    "analysisnewsarticle",
+    "article",
+    "askpublicnewsarticle",
+    "backgroundnewsarticle",
+    "blogposting",
+    "discussionforumposting",
+    "medicalscholarlyarticle",
+    "newsarticle",
+    "opinionnewsarticle",
+    "report",
+    "reportagenewsarticle",
+    "reviewnewsarticle",
+    "satiricalarticle",
+    "scholarlyarticle",
+    "socialmediaposting",
+    "liveblogposting",
+    "techarticle",
+];
+const JSON_PUBLISHER_SCHEMA: &[&str] = &[
+    "educationalorganization",
+    "governmentorganization",
+    "newsmediaorganization",
+    "ngo",
+    "organization",
+    "researchorganization",
+    "webpage",
+    "website",
+];
 const AUTHOR_ATTRS: [&str; 3] = ["givenName", "additionalName", "familyName"];
+const MAX_KEYWORDS: usize = 50;
 
 /// `JSON_SCHEMA_TYPES`.
 fn is_schema_type(t: &str) -> bool {
-    JSON_ARTICLE_SCHEMA.contains(&t)
-        || JSON_OGTYPE_SCHEMA.contains(&t)
-        || JSON_PUBLISHER_SCHEMA.contains(&t)
-        || t == "person"
+    JSON_OGTYPE_SCHEMA.contains(&t) || JSON_PUBLISHER_SCHEMA.contains(&t) || t == "person"
 }
 
-/// `utils.as_list`.
-fn as_list(v: &Value) -> Vec<Value> {
+/// `utils.as_list`, a missing key counting as None.
+fn as_list(v: Option<&Value>) -> &[Value] {
     match v {
-        Value::None => vec![],
-        Value::List(items) => items.clone(),
-        other => vec![other.clone()],
+        None | Some(Value::None) => &[],
+        Some(Value::List(items)) => items,
+        Some(other) => std::slice::from_ref(other),
     }
+}
+
+fn truthy_get<'a>(item: &'a Value, key: &str) -> Option<&'a Value> {
+    item.get(key).filter(|v| v.truthy())
 }
 
 fn set_author(metadata: &mut Document, author_string: &str) -> Result<()> {
@@ -41,208 +68,201 @@ fn set_author(metadata: &mut Document, author_string: &str) -> Result<()> {
     Ok(())
 }
 
-fn type_error(what: &str) -> Error {
-    Error::Type(what.into())
+/// `_json_author_name`.
+fn json_author_name(author: &Value) -> Option<String> {
+    if let Value::Str(name) = author {
+        return Some(name.clone());
+    }
+    if !matches!(author, Value::Dict(_)) {
+        return None;
+    }
+    if let Some(types) = author.get("@type") {
+        if !as_list(Some(types)).iter().filter_map(Value::as_str).any(|t| t.to_lowercase() == "person") {
+            return None;
+        }
+    }
+    match author.get("name") {
+        Some(Value::List(names)) => {
+            let joined = names.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ");
+            Some(joined.trim_matches([';', ' ']).to_owned())
+        }
+        Some(name @ Value::Dict(_)) => name.get("name").and_then(Value::as_str).map(str::to_owned),
+        Some(name) => name.as_str().map(str::to_owned),
+        None if author.get("givenName").is_some() && author.get("familyName").is_some() => {
+            let parts: Vec<&str> = AUTHOR_ATTRS.iter().filter_map(|x| author.get(x).and_then(Value::as_str)).collect();
+            Some(parts.join(" "))
+        }
+        None => None,
+    }
 }
 
-/// The name of one `author` entry, as the article branch of `process_parent` reads it.
-fn author_name(author: &Value) -> Result<Value> {
-    if author.contains("name")? {
-        let name = author.dict_get("name")?;
-        return Ok(match &name {
-            Value::List(names) => {
-                let names: Option<Vec<&str>> = names.iter().map(Value::as_str).collect();
-                let joined = names.ok_or_else(|| type_error("sequence item: expected str"))?.join("; ");
-                Value::Str(joined.trim_matches(|c| c == ';' || c == ' ').to_owned())
-            }
-            Value::Dict(_) if name.contains("name")? => name.index("name")?.clone(),
-            _ => name,
-        });
+/// `_json_keywords`.
+fn json_keywords(value: &Value) -> Vec<Value> {
+    let items: Vec<&str> = match value {
+        Value::Str(s) => s.split(',').collect(),
+        other => as_list(Some(other)).iter().filter_map(Value::as_str).collect(),
+    };
+    let keywords: Vec<Value> = items
+        .into_iter()
+        .map(py::strip)
+        .filter(|kw| !kw.is_empty() && !kw.starts_with("http://") && !kw.starts_with("https://"))
+        .map(Value::str)
+        .collect();
+    if keywords.len() <= MAX_KEYWORDS {
+        keywords
+    } else {
+        Vec::new()
     }
-    if author.contains("givenName")? && author.contains("familyName")? {
-        let mut parts = Vec::new();
-        for attr in AUTHOR_ATTRS {
-            if author.contains(attr)? {
-                parts.push(author.index(attr)?.as_str().ok_or_else(|| type_error("expected str instance"))?.to_owned());
-            }
-        }
-        return Ok(Value::Str(parts.join(" ")));
-    }
-    Ok(Value::None)
 }
 
 /// The author loop of `process_parent` for article types.
 fn process_authors(content: &Value, metadata: &mut Document) -> Result<()> {
-    let mut list_authors = content.index("author")?.clone();
-    if let Value::Str(s) = list_authors.clone() {
-        match loads(&s) {
-            Ok(v) => list_authors = v,
-            Err(LoadError::Decode) => set_author(metadata, &s)?,
+    let parsed;
+    let mut authors = content.get("author");
+    if let Some(Value::Str(s)) = authors {
+        match loads(s) {
+            Ok(v) => {
+                parsed = v;
+                authors = Some(&parsed);
+            }
+            Err(LoadError::Decode) => {}
             Err(LoadError::Other) => return Err(Error::Value("json.loads".into())),
             Err(LoadError::Unsupported) => return Err(Error::Unsupported("json.loads".into())),
         }
     }
-    for author in as_list(&list_authors) {
-        let author = match author {
-            Value::Str(s) => Value::Dict(vec![("name".into(), Value::Str(s))]),
-            other => other,
-        };
-        if !author.contains("@type")? || Value::List(as_list(author.index("@type")?)).contains("Person")? {
-            if let Value::Str(name) = author_name(&author)? {
-                set_author(metadata, &name)?;
-            }
+    for author in as_list(authors) {
+        if let Some(name) = json_author_name(author) {
+            set_author(metadata, &name)?;
         }
     }
     Ok(())
 }
 
 /// `process_parent`.
-fn process_parent(parents: &[Value], metadata: &mut Document) -> Result<()> {
-    for content in parents.iter().filter(|c| c.truthy()) {
-        let publisher = content.dict_get("publisher")?;
-        if matches!(publisher, Value::Dict(_)) && is_plausible_sitename(metadata, &publisher.dict_get("name")?, None)? {
-            metadata.sitename = publisher.index("name")?.clone();
+fn process_parent(parents: &[&Value], metadata: &mut Document, backup_sitename: Option<&str>) -> Result<()> {
+    let mut webpage_name = Value::None;
+    for content in parents.iter().filter(|c| matches!(c, Value::Dict(_))) {
+        if let Some(publisher @ Value::Dict(_)) = content.get("publisher") {
+            let name = publisher.get("name").cloned().unwrap_or_default();
+            if is_plausible_sitename(metadata, &name, None)? {
+                metadata.sitename = name;
+            }
         }
-        if !content.contains("@type")? || !content.index("@type")?.truthy() {
-            continue;
+        if !metadata.language.truthy() {
+            let code = content.get("inLanguage").and_then(Value::as_str).and_then(language_code);
+            metadata.language = code.map_or(Value::None, Value::Str);
         }
-        let types = as_list(content.index("@type")?);
-        let recognized = types.iter().find(|t| t.as_str().is_some_and(|s| is_schema_type(&s.to_lowercase())));
-        let content_type = recognized.unwrap_or(&types[0]).lower()?;
+        let Some(types) = truthy_get(content, "@type") else { continue };
+        let content_types = as_list(Some(types));
+        let recognized = content_types.iter().filter_map(Value::as_str).find(|t| is_schema_type(&t.to_lowercase()));
+        let content_type = recognized.map_or_else(|| content_types[0].to_py_str(), str::to_owned).to_lowercase();
         let ct = content_type.as_str();
         if JSON_OGTYPE_SCHEMA.contains(&ct) && !metadata.pagetype.truthy() {
-            metadata.pagetype = Value::Str(normalize_json(ct));
+            metadata.pagetype = Value::str(ct);
         }
         if JSON_PUBLISHER_SCHEMA.contains(&ct) {
-            let mut candidate = content.dict_get("name")?;
-            for key in ["legalName", "alternateName"] {
-                if !candidate.truthy() {
-                    candidate = content.dict_get(key)?;
+            let candidate = ["name", "legalName", "alternateName"].into_iter().find_map(|k| truthy_get(content, k));
+            // a WebPage name is usually the page title: last resort only
+            if ct == "webpage" {
+                if let Some(name @ Value::Str(_)) = candidate.filter(|_| !webpage_name.truthy()) {
+                    webpage_name = name.clone();
                 }
-            }
-            if is_plausible_sitename(metadata, &candidate, Some(ct))? {
-                metadata.sitename = candidate;
+            } else if let Some(candidate) = candidate {
+                if is_plausible_sitename(metadata, candidate, Some(ct))? {
+                    metadata.sitename = candidate.clone();
+                }
             }
         } else if ct == "person" {
-            if let Value::Str(name) = content.dict_get("name")? {
-                if !name.starts_with("http") {
-                    set_author(metadata, &name)?;
-                }
+            if let Some(name) = content.get("name").and_then(Value::as_str).filter(|n| !n.starts_with("http")) {
+                set_author(metadata, name)?;
             }
         } else if JSON_ARTICLE_SCHEMA.contains(&ct) {
-            if content.contains("author")? {
-                process_authors(content, metadata)?;
+            process_authors(content, metadata)?;
+            if let Some(sections) = content.get("articleSection").filter(|_| !metadata.categories.truthy()) {
+                let sections = as_list(Some(sections)).iter().filter(|s| s.as_str().is_some_and(|s| !s.is_empty()));
+                metadata.categories = Value::List(sections.cloned().collect());
             }
-            if !metadata.categories.truthy() && content.contains("articleSection")? {
-                metadata.categories = match content.index("articleSection")? {
-                    s @ Value::Str(_) => Value::List(vec![s.clone()]),
-                    other => Value::List(other.iter()?.into_iter().filter(Value::truthy).collect()),
-                };
+            if let Some(keywords) = content.get("keywords").filter(|_| !metadata.tags.truthy()) {
+                metadata.tags = Value::List(json_keywords(keywords));
             }
             if !metadata.title.truthy() {
-                if content.contains("name")? && ct == "article" {
-                    metadata.title = content.index("name")?.clone();
-                } else if content.contains("headline")? {
-                    metadata.title = content.index("headline")?.clone();
+                if let Some(name) = content.get("name").filter(|_| ct == "article") {
+                    metadata.title = name.clone();
+                } else if let Some(headline) = content.get("headline") {
+                    metadata.title = headline.clone();
                 }
             }
         }
     }
+    if backup_sitename.is_none_or(str::is_empty) && is_plausible_sitename(metadata, &webpage_name, Some("webpage"))? {
+        metadata.sitename = webpage_name;
+    }
     Ok(())
 }
 
+/// `is_schema_org_context`: a string, an object with a schema.org `@vocab`, or a list containing one of these.
+fn is_schema_org_context(context: Option<&Value>) -> bool {
+    match context {
+        Some(Value::Str(s)) => JSON_SCHEMA_ORG.match_(s).is_some(),
+        Some(object @ Value::Dict(_)) => is_schema_org_context(object.get("@vocab")),
+        Some(Value::List(items)) => items.iter().any(|item| is_schema_org_context(Some(item))),
+        _ => false,
+    }
+}
+
+/// `extract_json_image`; `parents` stands for the `references` dict (a later node with the same `@id` wins).
+fn extract_json_image<'a>(value: Option<&'a Value>, parents: &[&'a Value]) -> Option<String> {
+    for mut item in as_list(value) {
+        if matches!(item, Value::Dict(_)) {
+            if truthy_get(item, "url").is_none() && truthy_get(item, "contentUrl").is_none() {
+                if let Some(reference) = item.get("@id").and_then(Value::as_str) {
+                    let is_referred = |node: &&&Value| node.get("@id").and_then(Value::as_str) == Some(reference);
+                    if let Some(node) = parents.iter().rev().find(is_referred) {
+                        item = *node;
+                    }
+                }
+            }
+            let url = match truthy_get(item, "url") {
+                Some(url) => Some(url),
+                None => item.get("contentUrl"),
+            };
+            let Some(url) = url else { continue };
+            item = url;
+        }
+        if let Some(url) = item.as_str().map(py::strip).filter(|url| !url.is_empty()) {
+            return Some(url.to_owned());
+        }
+    }
+    None
+}
+
 /// `extract_json`: the schema.org blocks are collected first, then processed once.
-pub fn extract_json(schema: &Value, metadata: &mut Document) -> Result<()> {
-    let mut parents = Vec::new();
-    for parent in as_list(schema) {
-        let context = parent.dict_get("@context")?;
-        let Some(context) = context.as_str().filter(|c| !c.is_empty()) else { continue };
-        if JSON_SCHEMA_ORG.match_(context).is_none() {
+pub fn extract_json(schema: &Value, metadata: &mut Document, backup_sitename: Option<&str>) -> Result<()> {
+    let mut parents: Vec<&Value> = Vec::new();
+    for parent in as_list(Some(schema)).iter().filter(|p| matches!(p, Value::Dict(_))) {
+        if !is_schema_org_context(parent.get("@context")) {
             continue;
         }
-        if parent.contains("@graph")? {
-            parents.extend(as_list(parent.index("@graph")?));
-        } else if parent.contains("@type")?
-            && matches!(parent.index("@type")?, Value::Str(t) if t.to_lowercase().contains("liveblogposting"))
-            && parent.contains("liveBlogUpdate")?
-        {
-            parents.extend(as_list(parent.index("liveBlogUpdate")?));
+        let is_liveblog = |t: &&str| t.to_lowercase().contains("liveblogposting");
+        let updates = parent.get("@type").and_then(Value::as_str).filter(is_liveblog).and(parent.get("liveBlogUpdate"));
+        if let Some(graph) = parent.get("@graph") {
+            parents.extend(as_list(Some(graph)));
+        } else if let Some(updates) = updates {
+            parents.extend(as_list(Some(updates)));
         } else {
             parents.push(parent);
         }
     }
-    process_parent(&parents, metadata)
-}
-
-/// `extract_json_author`: names from the first non-empty group of each match.
-fn extract_json_author(elemtext: &str, pattern: &Pattern) -> Result<Option<String>> {
-    let mut text = elemtext.to_owned();
-    let mut authors: Option<String> = None;
-    while let Some(caps) = pattern.search(&text) {
-        let name = (1..caps.len()).find_map(|i| group(&caps, i).filter(|g| !g.is_empty()));
-        let Some(name) = name.filter(|n| n.contains(' ')) else { break };
-        authors = normalize_authors(authors.as_deref(), name)?;
-        text = pattern.sub_with(&text, 1, |_| String::new());
-    }
-    Ok(authors.filter(|a| !a.is_empty()))
-}
-
-/// `extract_json_parse_error`.
-pub fn extract_json_parse_error(elem: &str, metadata: &mut Document) -> Result<()> {
-    let element_text_author = JSON_AUTHOR_REMOVE.sub(elem, "");
-    let mut author = extract_json_author(&element_text_author, &JSON_AUTHOR_1)?;
-    if author.is_none() {
-        author = extract_json_author(&element_text_author, &JSON_AUTHOR_2)?;
-    }
-    if let Some(author) = author {
-        metadata.author = Value::Str(author);
-    }
-    if elem.contains("@type") {
-        if let Some(m) = JSON_TYPE.search(elem) {
-            let candidate = normalize_json(&group(&m, 1).unwrap_or("").to_lowercase());
-            if JSON_OGTYPE_SCHEMA.contains(&candidate.as_str()) {
-                metadata.pagetype = Value::Str(candidate);
-            }
-        }
-    }
-    if elem.contains("\"publisher\"") {
-        if let Some(m) = JSON_PUBLISHER.search(elem) {
-            let name = group(&m, 1).unwrap_or("");
-            if !name.contains(',') {
-                let candidate = Value::Str(normalize_json(name));
-                if is_plausible_sitename(metadata, &candidate, None)? {
-                    metadata.sitename = candidate;
+    if !metadata.image.truthy() {
+        for node in parents.iter().filter(|n| matches!(n, Value::Dict(_))) {
+            let mut kinds = as_list(node.get("@type")).iter().filter_map(Value::as_str);
+            if kinds.any(|kind| JSON_ARTICLE_SCHEMA.contains(&kind.to_lowercase().as_str())) {
+                metadata.image = extract_json_image(node.get("image"), &parents).map_or(Value::None, Value::Str);
+                if metadata.image.truthy() {
+                    break;
                 }
             }
         }
     }
-    if elem.contains("\"articleSection\"") {
-        if let Some(m) = JSON_CATEGORY.search(elem) {
-            metadata.categories = Value::List(vec![Value::Str(normalize_json(group(&m, 1).unwrap_or("")))]);
-        }
-    }
-    for (key, pattern) in [("\"name\"", &JSON_NAME), ("\"headline\"", &JSON_HEADLINE)] {
-        if elem.contains(key) && !metadata.title.truthy() {
-            if let Some(m) = pattern.search(elem) {
-                metadata.title = Value::Str(normalize_json(group(&m, 1).unwrap_or("")));
-                break;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// `normalize_json`.
-pub fn normalize_json(string: &str) -> String {
-    let mut s = string.to_owned();
-    if s.contains('\\') {
-        s = s.replace("\\n", "").replace("\\r", "").replace("\\t", "");
-        s = JSON_UNICODE_REPLACE.sub_with(&s, 0, |caps| {
-            let code = u32::from_str_radix(group(caps, 1).expect("hex group"), 16).expect("hex");
-            // surrogates are dropped right after in Python
-            char::from_u32(code).map(String::from).unwrap_or_default()
-        });
-        s = unescape(&s);
-    }
-    trim(&HTML_STRIP_TAGS.sub(&s, ""))
+    process_parent(&parents, metadata, backup_sitename)
 }

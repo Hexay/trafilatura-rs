@@ -23,8 +23,8 @@ fn document(
 ) -> Result<Option<Document>> {
     let result = match (engine, input) {
         (Engine::V1_11, Input::Html(html)) => trafilatura::core::extract_document(ctx, html, opts, req, lru),
-        (Engine::V2_3, Input::Html(html)) => trafilatura2::core::bare_extraction(ctx, html, opts, req, lru),
-        (Engine::V2_3, Input::Tree(tree)) => trafilatura2::core::bare_extraction_tree(ctx, tree, opts, req, lru),
+        (Engine::V2_4, Input::Html(html)) => trafilatura2::core::bare_extraction(ctx, html, opts, req, lru),
+        (Engine::V2_4, Input::Tree(tree)) => trafilatura2::core::bare_extraction_tree(ctx, tree, opts, req, lru),
         (Engine::V1_11, Input::Tree(_)) => {
             return Err(Error::Unsupported("trafilatura 1.11 changes the caller's tree".into()))
         }
@@ -40,7 +40,7 @@ fn document(
 fn xmltotxt(engine: Engine, ctx: &Ctx, node: Node, formatting: bool) -> Result<String> {
     match engine {
         Engine::V1_11 => trafilatura::xml::xmltotxt(node, formatting),
-        Engine::V2_3 => trafilatura2::xml::xmltotxt(ctx, node, formatting),
+        Engine::V2_4 => trafilatura2::xml::xmltotxt(ctx, node, formatting),
     }
 }
 
@@ -68,7 +68,7 @@ fn fields(engine: Engine, ctx: &Ctx, doc: &Document, opts: &Options, python_form
     Ok(fields)
 }
 
-/// `bare_extraction(html, ...)`, keywords as in `extract` (html: a str or, for 2.3.1, an lxml tree); None where Python
+/// `bare_extraction(html, ...)`, keywords as in `extract` (html: a str or, for 2.4.0, an lxml tree); None where Python
 /// returns None. With `deduplicate` it shares `extract`'s process-wide dedup state (see dedup.rs).
 #[pyfunction]
 #[pyo3(signature = (html, engine, python_format, favor_precision=false, favor_recall=false, include_tables=true,

@@ -31,17 +31,17 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.13", "3.14"]
-        trafilatura: ["1.11.0", "2.3.1"]
+        trafilatura: ["1.11.0", "2.4.0"]
         lxml: ["6.2.1"]
         include:
           - trafilatura: "1.11.0"
             extra: test
-          - trafilatura: "2.3.1"
+          - trafilatura: "2.4.0"
             extra: test2
           # the oldest lxml REPRODUCES accepts (bundles libxml2 2.14.4)
           - python: "3.13"
-            trafilatura: "2.3.1"
-            extra: test2
+            trafilatura: "1.11.0"
+            extra: test
             lxml: "6.0.0"
     steps:
       - uses: actions/checkout@v7

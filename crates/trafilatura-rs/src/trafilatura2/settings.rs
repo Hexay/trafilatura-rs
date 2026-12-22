@@ -1,4 +1,4 @@
-//! trafilatura 2.3.1 settings.py constants. `Extractor` defaults (settings.cfg) are unchanged from 1.11, so
+//! trafilatura 2.4.0 settings.py constants. `Extractor` defaults (settings.cfg) are unchanged from 1.11, so
 //! `Options`/`Focus` are shared (MAX_TREE_SIZE is empty, i.e. None, in both).
 pub use crate::trafilatura::htmlprocessing::CUT_EMPTY_ELEMS;
 pub use crate::trafilatura::settings::{Focus, Options};

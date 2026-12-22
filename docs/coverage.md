@@ -1,6 +1,6 @@
 # What runs in Rust
 
-Every call below gives the same result as the installed trafilatura (1.11.0 or 2.3.1) on all 10,666 pages of the
+Every call below gives the same result as the installed trafilatura (1.11.0 or 2.4.0) on all 10,666 pages of the
 parity corpus, with and without comments, unless stated otherwise. Anything else runs the installed Python function.
 `trafilatura_rs.supports(**kwargs)` and the `supports_*()` predicates say which path a call takes. Single documents
 the port declines inside a covered call rerun in Python; see
@@ -11,8 +11,8 @@ the port declines inside a covered call rerun in Python; see
 Input is a str, or bytes decoded by the installed trafilatura's own `decode_file` (as its `load_html` does). That
 includes the trafilatura command line, which passes file contents as bytes with `options=Extractor(...)`.
 
-With 2.3.1, an `lxml.html.HtmlElement` also runs in Rust (`extract` and `bare_extraction`, the same configurations).
-2.3.1 extracts from `copy(tree)`, so Rust copies the libxml2 nodes the same way lxml's `copy()` does (the
+With 2.4.0, an `lxml.html.HtmlElement` also runs in Rust (`extract` and `bare_extraction`, the same configurations).
+2.4.0 extracts from `copy(tree)`, so Rust copies the libxml2 nodes the same way lxml's `copy()` does (the
 document's properties, the element subtree and its tail text, no doctype; no reserialising) and the caller's tree is left
 untouched, as in Python. Verified on the 10,562 to 10,620 corpus pages each builder parses, for trees from
 `lxml.html.fromstring`, `document_fromstring` and `trafilatura.load_html`: outputs and the caller's tree after the
@@ -28,7 +28,7 @@ Plain text (`trafilatura_rs.VERIFIED`):
 | Precision | `favor_precision=True` |
 | datatrove / FineWeb | `favor_precision=True, deduplicate=True` |
 | Recall | `favor_recall=True` |
-| Fast | `no_fallback=True` (2.3.1: also `fast=True`) |
+| Fast | `no_fallback=True` (2.4.0: also `fast=True`) |
 | No tables | `include_tables=False` |
 
 `favor_precision=True, favor_recall=True` is the recall call (trafilatura gives recall precedence).
@@ -48,8 +48,8 @@ Other outputs (`trafilatura_rs.verified_outputs()`):
 | Target language | `target_language="en"` (any str) with txt, and with JSON with metadata | default, precision, recall, fast |
 
 Relative link targets and image sources are resolved as courlan and `urllib.parse` do: natively for the common URL
-shapes with courlan 1.4.0, through Python for the rest and with any other courlan (1.5.0 resolves scheme-less links
-to other hosts differently).
+shapes with the courlan each engine follows (1.4.0 for trafilatura 1.11.0, 1.5.0 for 2.4.0), through Python for the
+rest and with any other courlan (1.5.0 resolves scheme-less links to other hosts differently).
 
 With `target_language`, the `<meta>` language check, jusText's language stoplist and the language filter run in Rust.
 Detection is py3langid 0.4.0's `classify`, ported: the port scores in f64 and bounds the float32 rounding numpy's
@@ -63,7 +63,7 @@ These options combine with any configuration above:
 - `url`, `record_id`
 - `deduplicate=True`, with or without metadata (checked with precision and recall, and with metadata for every
   output format and with links and images). See [Deduplication](#deduplication).
-- `options=Extractor(...)`, `config=` / `settingsfile=` (settings.cfg sizes, `MAX_TREE_SIZE` in 2.3.1,
+- `options=Extractor(...)`, `config=` / `settingsfile=` (settings.cfg sizes, `MAX_TREE_SIZE` in 2.4.0,
   `EXTENSIVE_DATE_SEARCH`), `max_tree_size=` (1.11.0)
 - `url_blacklist`, `author_blacklist`, `only_with_metadata`
 - `prune_xpath` with a str or a list of str, whatever the expressions select: elements are pruned; text,
@@ -133,7 +133,7 @@ only one its calls use, so `extract` and `bare_extraction` give trafilatura's ou
 - responses and other non-str/bytes input
 - `bare_extraction` results holding a comment or processing instruction (trees from `lxml.html.fromstring` keep
   them): about 1% of pages
-- 2.3.1's `deduplicate` given a scoped `LRUCache` (trafilatura updates the caller's object)
+- 2.4.0's `deduplicate` given a scoped `LRUCache` (trafilatura updates the caller's object)
 - metadata on Python 3.10, whose `datetime.fromisoformat` (called by htmldate) accepts far less than 3.11's
 - `find_date` with URLs to download, `min_date`, another `outputformat` or `deferred_url_extractor`
 - every call, when the installed versions are not ones trafilatura-rs reproduces (see the README, Exactness)

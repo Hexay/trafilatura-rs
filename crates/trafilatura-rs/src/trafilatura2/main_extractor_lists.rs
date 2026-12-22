@@ -1,12 +1,12 @@
-//! trafilatura 2.3.1 main_extractor.py `handle_lists`, `process_nested_elements` and `_append_block`.
+//! trafilatura 2.4.0 main_extractor.py `handle_lists`, `process_nested_elements` and `_append_block`.
 use super::htmlprocessing::{handle_textnode, process_node};
 use super::main_extractor::{define_newelem, handle_paragraphs, is_text_element, update_elem_rendition, PotentialTags};
 use super::main_extractor_table::handle_image;
 use super::settings::{INLINE_CARRIED, TAG_CATALOG};
+use super::text::text_chars_test;
 use crate::dom::{Node, Result};
 use crate::py;
 use crate::trafilatura::htmlprocessing::Env;
-use crate::trafilatura::text::text_chars_test;
 
 /// `_append_block`: a processed block with the source tail, or that tail kept as text after the parent's content.
 pub fn append_block(parent: Node, processed: Option<Node>, source: Node) -> Result<()> {
